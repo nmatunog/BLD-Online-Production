@@ -61,6 +61,22 @@ export function buildMemberPhotoUploadBody(
   }
 }
 
+/** Staff "Replace photo as-is (already edited)": server cap and accepted types. */
+export const AS_IS_PHOTO_MAX_BYTES = 8 * 1024 * 1024;
+export const AS_IS_PHOTO_ACCEPT = 'image/jpeg,image/png,image/webp';
+export const AS_IS_PHOTO_TOO_LARGE_MESSAGE = 'Photo is too large (max 8 MB).';
+export const AS_IS_PHOTO_TYPE_MESSAGE = 'Photo must be a JPEG, PNG, or WebP image.';
+
+/** Quick client-side check before upload; the server re-checks the actual bytes. */
+export function validateAsIsPhotoFile(file: { size: number; type: string }): string | null {
+  if (!file.size) return 'Photo file is empty';
+  if (file.size > AS_IS_PHOTO_MAX_BYTES) return AS_IS_PHOTO_TOO_LARGE_MESSAGE;
+  if (file.type && !AS_IS_PHOTO_ACCEPT.split(',').includes(file.type)) return AS_IS_PHOTO_TYPE_MESSAGE;
+  return null;
+}
+
+export type AsIsPhotoUploadResult = { photoUrl: string; width?: number; height?: number };
+
 export function getMemberApiErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof Error && error.message === SESSION_EXPIRED_MESSAGE) {
     return SESSION_EXPIRED_MESSAGE;
@@ -410,6 +426,35 @@ class MembersService {
       }
       return response.data.data.photoUrl;
     } catch (error) {
+      throw new Error(getMemberApiErrorMessage(error, 'Failed to upload photo'));
+    }
+  }
+
+  /**
+   * Staff "Replace photo as-is (already edited)": sends the file untouched (no cropper,
+   * no brightness/contrast) as multipart to POST /members/:id/photo-as-is. The server
+   * only rotates by EXIF and strips metadata, then updates photoUrl; the verify QR is unchanged.
+   */
+  async uploadMemberPhotoAsIs(memberId: string, file: Blob, fileName?: string): Promise<AsIsPhotoUploadResult> {
+    try {
+      await apiClient.ensureFreshToken();
+      const form = new FormData();
+      const name = fileName || (file instanceof File ? file.name : '') || 'id-photo-as-is';
+      form.append('file', file, name);
+      const response = await apiClient.post<ApiResponse<AsIsPhotoUploadResult>>(
+        `/members/${memberId}/photo-as-is`,
+        form,
+        { timeout: PHOTO_UPLOAD_TIMEOUT_MS },
+      );
+      if (!response.data.success || !response.data.data?.photoUrl) {
+        throw new Error(asHumanErrorMessage(response.data.error, 'Failed to upload photo'));
+      }
+      return response.data.data;
+    } catch (error) {
+      // Multer rejects files over the route limit with 413 before the service runs.
+      if ((error as { response?: { status?: number } })?.response?.status === 413) {
+        throw new Error(AS_IS_PHOTO_TOO_LARGE_MESSAGE);
+      }
       throw new Error(getMemberApiErrorMessage(error, 'Failed to upload photo'));
     }
   }
