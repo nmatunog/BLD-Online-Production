@@ -29,6 +29,12 @@ import {
 } from '../common/utils/id-photo-normalize';
 import { prepareStoredIdPhotoResult, warmupIdPhotoWhiteBg } from '../common/utils/id-photo-white-bg';
 import {
+  AsIsPhotoResult,
+  IdPhotoAsIsError,
+  ID_PHOTO_AS_IS_UNREADABLE_MESSAGE,
+  prepareAsIsIdPhoto,
+} from '../common/utils/id-photo-as-is';
+import {
   manilaTodayDateString,
   parseManilaDateInput,
   toManilaDateString,
@@ -1446,17 +1452,61 @@ export class MembersService implements OnModuleInit {
       );
     }
 
-    const storedType = 'image/jpeg';
+    return this.storeMemberPhoto(memberId, member.communityId, normalized, 'image/jpeg');
+  }
+
+  /**
+   * Staff "replace photo as-is" for an already-edited ID photo: no crop, resize,
+   * brightness/contrast or background removal (see prepareAsIsIdPhoto).
+   * Like savePhoto it writes ONLY Member.photoUrl: the printed verify QR (MemberCard
+   * token), qrCodeUrl and communityId are untouched, and no card is issued or revoked.
+   */
+  async savePhotoAsIs(
+    memberId: string,
+    file: { buffer: Buffer; mimetype?: string },
+  ): Promise<{ photoUrl: string; width: number; height: number }> {
+    const member = await this.findOne(memberId);
+
+    let prepared: AsIsPhotoResult;
+    try {
+      prepared = await prepareAsIsIdPhoto(file?.buffer);
+    } catch (error) {
+      if (error instanceof IdPhotoAsIsError) {
+        throw new BadRequestException(error.message);
+      }
+      throw new BadRequestException(ID_PHOTO_AS_IS_UNREADABLE_MESSAGE);
+    }
+
+    this.logger.log(
+      `ID photo as-is upload member=${memberId} bytes=${prepared.buffer.length} type=${prepared.contentType} source=${prepared.sourceFormat} size=${prepared.width}x${prepared.height} reencoded=${prepared.reencoded}`,
+    );
+
+    const { photoUrl } = await this.storeMemberPhoto(
+      memberId,
+      member.communityId,
+      prepared.buffer,
+      prepared.contentType,
+    );
+    return { photoUrl, width: prepared.width, height: prepared.height };
+  }
+
+  /** Upload to BunnyCDN (timestamped key) or fall back to a data URL, then write photoUrl only. */
+  private async storeMemberPhoto(
+    memberId: string,
+    communityId: string,
+    buffer: Buffer,
+    contentType: string,
+  ): Promise<{ photoUrl: string }> {
     let photoUrl: string;
     if (this.bunnyCDN.isConfigured()) {
       try {
-        photoUrl = await this.bunnyCDN.uploadMemberPhoto(normalized, member.communityId, storedType);
+        photoUrl = await this.bunnyCDN.uploadMemberPhoto(buffer, communityId, contentType);
       } catch (error) {
         console.warn('BunnyCDN photo upload failed, storing data URL:', error);
-        photoUrl = `data:${storedType};base64,${normalized.toString('base64')}`;
+        photoUrl = `data:${contentType};base64,${buffer.toString('base64')}`;
       }
     } else {
-      photoUrl = `data:${storedType};base64,${normalized.toString('base64')}`;
+      photoUrl = `data:${contentType};base64,${buffer.toString('base64')}`;
     }
 
     await this.prisma.member.update({

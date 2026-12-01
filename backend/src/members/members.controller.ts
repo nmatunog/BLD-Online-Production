@@ -32,8 +32,17 @@ import { UserRole } from '@prisma/client';
 import { AllowExtraFieldsPipe } from './pipes/allow-extra-fields.pipe';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { UploadPhotoDto } from './dto/upload-photo.dto';
+import { ID_PHOTO_AS_IS_MAX_BYTES } from '../common/utils/id-photo-as-is';
 import { BulkPermanentDeleteDto } from './dto/bulk-permanent-delete.dto';
 import { AdminCreateMemberDto } from './dto/admin-create-member.dto';
+
+/** Staff caller fields used by the ID-photo routes' ministry/class checks. */
+type StaffPhotoActor = {
+  role: UserRole;
+  ministry?: string;
+  shepherdEncounterType?: string;
+  shepherdClassNumber?: number;
+};
 
 @ApiTags('Members')
 @Controller('members')
@@ -236,15 +245,60 @@ export class MembersController {
   @ApiOperation({ summary: 'Upload ID photo for a member (staff)' })
   async uploadMemberPhoto(
     @Param('id') id: string,
-    @CurrentUser() user: {
-      role: UserRole;
-      ministry?: string;
-      shepherdEncounterType?: string;
-      shepherdClassNumber?: number;
-    },
+    @CurrentUser() user: StaffPhotoActor,
     @UploadedFile() file: { buffer: Buffer; mimetype?: string } | undefined,
     @Body() body: UploadPhotoDto,
   ): Promise<ApiResponseDto<{ photoUrl: string }>> {
+    await this.assertCanEditMemberPhoto(id, user);
+
+    const source = file ?? body.photoDataUrl;
+    if (!source) {
+      throw new BadRequestException('Photo file or photoDataUrl is required');
+    }
+    const data = await this.membersService.savePhoto(id, source);
+    return { success: true, data, message: 'Photo uploaded' };
+  }
+
+  /**
+   * Replace an ID photo with an already-edited file exactly as-is (no recrop, rembg,
+   * resize or lighting change). Same roles and ministry/class checks as POST :id/photo.
+   * Writes only Member.photoUrl: the printed verify QR and card are unchanged.
+   */
+  @Post(':id/photo-as-is')
+  @UseGuards(RolesGuard)
+  @Roles(
+    UserRole.SUPER_USER,
+    UserRole.ADMINISTRATOR,
+    UserRole.DCS,
+    UserRole.MINISTRY_COORDINATOR,
+    UserRole.CLASS_SHEPHERD,
+  )
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: ID_PHOTO_AS_IS_MAX_BYTES },
+    }),
+  )
+  @ApiOperation({
+    summary: 'Replace a member ID photo as-is (staff; already-edited file, multipart field "file", max 8 MB)',
+  })
+  @ApiResponse({ status: 200, description: 'Photo replaced; verify QR and card unchanged' })
+  @ApiResponse({ status: 400, description: 'Missing, empty, unreadable or non-JPEG/PNG/WebP file' })
+  @ApiResponse({ status: 413, description: 'File larger than 8 MB' })
+  async uploadMemberPhotoAsIs(
+    @Param('id') id: string,
+    @CurrentUser() user: StaffPhotoActor,
+    @UploadedFile() file: { buffer: Buffer; mimetype?: string } | undefined,
+  ): Promise<ApiResponseDto<{ photoUrl: string; width: number; height: number }>> {
+    await this.assertCanEditMemberPhoto(id, user);
+    if (!file) {
+      throw new BadRequestException('Photo file is required');
+    }
+    const data = await this.membersService.savePhotoAsIs(id, file);
+    return { success: true, data, message: 'Photo replaced' };
+  }
+
+  /** Ministry Coordinators: own ministry only. Class Shepherds: assigned class only. */
+  private async assertCanEditMemberPhoto(id: string, user: StaffPhotoActor): Promise<void> {
     const member = await this.membersService.findOne(id);
 
     if (user.role === UserRole.MINISTRY_COORDINATOR) {
@@ -264,13 +318,6 @@ export class MembersController {
         throw new BadRequestException('Class Shepherd assignment not configured');
       }
     }
-
-    const source = file ?? body.photoDataUrl;
-    if (!source) {
-      throw new BadRequestException('Photo file or photoDataUrl is required');
-    }
-    const data = await this.membersService.savePhoto(id, source);
-    return { success: true, data, message: 'Photo uploaded' };
   }
 
   @Put('me')
