@@ -1007,7 +1007,7 @@ export function IdPhotoUpload({
           <img
             src={preview}
             alt="ID photo preview"
-            className="w-full h-full object-cover rounded-xl border-2"
+            className="w-full h-full object-cover object-top rounded-xl border-2"
             style={{ borderColor: accentColor }}
           />
           <button
@@ -1065,7 +1065,7 @@ export function IdPhotoUpload({
           <img
             src={preview}
             alt="ID photo preview"
-            className="w-full h-full object-cover rounded-xl border-2"
+            className="w-full h-full object-cover object-top rounded-xl border-2"
             style={{ borderColor: accentColor }}
           />
           <button

@@ -209,7 +209,7 @@ export default function VerifyCardPage() {
             <img
               src={photo}
               alt=""
-              className="h-64 w-64 rounded-3xl border-4 border-white object-cover shadow-lg"
+              className="h-64 w-64 rounded-3xl border-4 border-white object-cover object-top shadow-lg"
             />
           ) : (
             <div className="flex h-64 w-64 items-center justify-center rounded-3xl bg-slate-300 text-5xl font-black text-slate-700">

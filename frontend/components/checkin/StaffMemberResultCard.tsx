@@ -39,7 +39,7 @@ export function StaffMemberResultCard({
           <img
             src={member.photoUrl}
             alt=""
-            className="h-20 w-20 shrink-0 rounded-xl object-cover border-2 border-gray-400"
+            className="h-20 w-20 shrink-0 rounded-xl object-cover object-top border-2 border-gray-400"
           />
         ) : (
           <div

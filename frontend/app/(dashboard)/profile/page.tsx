@@ -411,7 +411,7 @@ export default function ProfilePage() {
                   <img
                     src={withPhotoCacheBust(member.photoUrl, member.updatedAt)}
                     alt="ID photo"
-                    className="w-28 h-28 rounded-xl object-cover border-2 border-purple-300"
+                    className="w-28 h-28 rounded-xl object-cover object-top border-2 border-purple-300"
                   />
                 ) : (
                   <p className="text-gray-500">
