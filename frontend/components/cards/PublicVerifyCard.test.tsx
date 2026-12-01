@@ -37,4 +37,21 @@ describe('PublicVerifyCard', () => {
     expect(banner).toHaveTextContent('REVOKED');
     expect(banner.className).toMatch(/bg-red-600/);
   });
+
+  it('keeps the 256px square frame but anchors portrait (5:6) photos at the top so faces are not clipped', () => {
+    const { container } = render(
+      <PublicVerifyCard
+        status="VALID"
+        fullName="Juan Dela Cruz"
+        memberId="CEB-ME1801"
+        ministry="Worship"
+        photoUrl="https://bld-idphotos.b-cdn.net/juan.jpg"
+      />,
+    );
+    const img = container.querySelector('img');
+    expect(img?.className).toMatch(/\bh-64\b/);
+    expect(img?.className).toMatch(/\bw-64\b/);
+    expect(img?.className).toMatch(/\bobject-cover\b/);
+    expect(img?.className).toMatch(/\bobject-top\b/);
+  });
 });

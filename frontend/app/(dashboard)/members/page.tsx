@@ -7,6 +7,7 @@ import { Search, Users, X, Edit, Trash2, QrCode, Plus, ArrowLeft, Loader2, Refre
 import { membersService, canAdminCreateMember, canBulkPermanentDelete, MAX_BULK_PERMANENT_DELETE, type Member, type MemberQueryParams, type UpdateMemberRequest } from '@/services/members.service';
 import { BulkPermanentDeleteDialog } from '@/components/members/BulkPermanentDeleteDialog';
 import { AddMemberDialog } from '@/components/members/AddMemberDialog';
+import { ReplacePhotoAsIs } from '@/components/members/ReplacePhotoAsIs';
 import { authService } from '@/services/auth.service';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -1191,7 +1192,7 @@ export default function MembersPage() {
                                 <img
                                   src={withPhotoCacheBust(member.photoUrl, member.updatedAt)}
                                   alt=""
-                                  className="w-10 h-10 rounded-full object-cover border border-gray-200 shrink-0"
+                                  className="w-10 h-10 rounded-full object-cover object-top border border-gray-200 shrink-0"
                                 />
                               ) : (
                                 <div className="w-10 h-10 rounded-full bg-gray-200 shrink-0" />
@@ -1542,6 +1543,21 @@ export default function MembersPage() {
                           } finally {
                             setIsSavingPhoto(false);
                           }
+                        }}
+                      />
+                      <ReplacePhotoAsIs
+                        member={editingMember}
+                        disabled={isSavingPhoto}
+                        onReplaced={({ photoUrl }) => {
+                          const nextUpdatedAt = new Date().toISOString();
+                          setEditingMember((prev) =>
+                            prev && prev.id === editingMember.id ? { ...prev, photoUrl, updatedAt: nextUpdatedAt } : prev,
+                          );
+                          setMembers((prev) =>
+                            prev.map((m) =>
+                              m.id === editingMember.id ? { ...m, photoUrl, updatedAt: nextUpdatedAt } : m,
+                            ),
+                          );
                         }}
                       />
                     </div>

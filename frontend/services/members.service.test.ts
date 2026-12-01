@@ -15,6 +15,8 @@ vi.mock('./api-client', () => ({
 
 import {
   AdminCreateDuplicateError,
+  AS_IS_PHOTO_MAX_BYTES,
+  validateAsIsPhotoFile,
   buildMemberPhotoUploadBody,
   canAdminCreateMember,
   canBulkPermanentDelete,
@@ -311,5 +313,86 @@ describe('canAdminCreateMember', () => {
     for (const role of ['DCS', 'MINISTRY_COORDINATOR', 'CLASS_SHEPHERD', 'MEMBER', '', null, undefined]) {
       expect(canAdminCreateMember(role)).toBe(false);
     }
+  });
+});
+
+describe('membersService.uploadMemberPhotoAsIs', () => {
+  beforeEach(() => {
+    ensureFreshToken.mockReset();
+    ensureFreshToken.mockResolvedValue(undefined);
+    post.mockReset();
+    post.mockResolvedValue({
+      data: { success: true, data: { photoUrl: 'https://cdn.example/as-is.jpg', width: 501, height: 600 } },
+    });
+  });
+
+  it('refreshes the token, then POSTs the untouched file as multipart to the as-is route', async () => {
+    const order: string[] = [];
+    ensureFreshToken.mockImplementation(async () => {
+      order.push('fresh');
+    });
+    post.mockImplementation(async () => {
+      order.push('post');
+      return { data: { success: true, data: { photoUrl: 'https://cdn.example/as-is.jpg', width: 501, height: 600 } } };
+    });
+    const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+    const file = new File([bytes], 'CEB-ME1801.jpg', { type: 'image/jpeg' });
+
+    await expect(membersService.uploadMemberPhotoAsIs('member-1', file)).resolves.toEqual({
+      photoUrl: 'https://cdn.example/as-is.jpg',
+      width: 501,
+      height: 600,
+    });
+    expect(order).toEqual(['fresh', 'post']);
+    expect(post).toHaveBeenCalledWith('/members/member-1/photo-as-is', expect.any(FormData), {
+      timeout: PHOTO_UPLOAD_TIMEOUT_MS,
+    });
+    const sent = postedForm().get('file') as File;
+    expect(sent.name).toBe('CEB-ME1801.jpg');
+    expect(new Uint8Array(await sent.arrayBuffer())).toEqual(bytes);
+  });
+
+  it('does not POST when the session refresh fails', async () => {
+    ensureFreshToken.mockRejectedValue(new Error(SESSION_EXPIRED_MESSAGE));
+    await expect(
+      membersService.uploadMemberPhotoAsIs('member-1', new Blob([new Uint8Array([1])], { type: 'image/png' })),
+    ).rejects.toThrow(SESSION_EXPIRED_MESSAGE);
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('maps a leftover 401 to the session-expired message', async () => {
+    post.mockRejectedValue(Object.assign(new Error('Request failed with status code 401'), { response: { status: 401, data: {} } }));
+    await expect(
+      membersService.uploadMemberPhotoAsIs('member-1', new Blob([new Uint8Array([1])])),
+    ).rejects.toThrow(SESSION_EXPIRED_MESSAGE);
+  });
+
+  it('maps a 413 to the 8 MB message and surfaces server 400 messages', async () => {
+    post.mockRejectedValueOnce({ response: { status: 413, data: { message: 'File too large' } } });
+    await expect(membersService.uploadMemberPhotoAsIs('m', new Blob([new Uint8Array([1])]))).rejects.toThrow(
+      'Photo is too large (max 8 MB).',
+    );
+    post.mockRejectedValueOnce({
+      response: { status: 400, data: { message: 'Photo must be a JPEG, PNG, or WebP image.' } },
+    });
+    await expect(membersService.uploadMemberPhotoAsIs('m', new Blob([new Uint8Array([1])]))).rejects.toThrow(
+      'Photo must be a JPEG, PNG, or WebP image.',
+    );
+  });
+});
+
+describe('validateAsIsPhotoFile', () => {
+  it('accepts JPEG/PNG/WebP up to 8 MB', () => {
+    expect(validateAsIsPhotoFile({ size: AS_IS_PHOTO_MAX_BYTES, type: 'image/png' })).toBeNull();
+    expect(validateAsIsPhotoFile({ size: 1000, type: 'image/jpeg' })).toBeNull();
+    expect(validateAsIsPhotoFile({ size: 1000, type: 'image/webp' })).toBeNull();
+  });
+
+  it('rejects empty, over 8 MB, and other types', () => {
+    expect(validateAsIsPhotoFile({ size: 0, type: 'image/jpeg' })).toBe('Photo file is empty');
+    expect(validateAsIsPhotoFile({ size: AS_IS_PHOTO_MAX_BYTES + 1, type: 'image/jpeg' })).toBe(
+      'Photo is too large (max 8 MB).',
+    );
+    expect(validateAsIsPhotoFile({ size: 1000, type: 'image/gif' })).toBe('Photo must be a JPEG, PNG, or WebP image.');
   });
 });
