@@ -1,3 +1,13 @@
+import { knownCityCodeFor, normalizeCityToCode } from './city-code';
+
+export {
+  COMMUNITY_ID_FORMAT_MESSAGE,
+  communityIdEditError,
+  communityIdToSend,
+  isValidCommunityIdFormat,
+  normalizeCommunityId,
+} from './city-code';
+
 // BLD Cebu Organization Structure
 // Leadership: District Council of Stewards (DCS) — lead apostolates; not "in" an apostolate.
 // Apostolates: Pastoral, Evangelization, Formation, Management, Mission (each led by DCS).
@@ -143,37 +153,33 @@ export const ENCOUNTER_CITY_OPTIONS = [
   { value: 'CEB', label: 'Cebu' },
   { value: 'BAL', label: 'Balamban' },
   { value: 'DAN', label: 'Danao-Compostela' },
+  { value: 'DAA', label: 'Daanbantayan' },
   { value: 'DUM', label: 'Dumaguete' },
   { value: 'ORM', label: 'Ormoc' },
   { value: 'MAN', label: 'Manila' },
   { value: 'OTHERS', label: 'Others' },
 ] as const;
 
-/** Inputs that map to Cebu (Community ID starts with CEB) */
-const CEBU_ALIASES = ['talisay', 'don bosco', 'holy family', 'schoenstatt'];
+/** Placeholder for the "Others" city box. */
+export const CITY_OTHERS_PLACEHOLDER = 'Type the city (Talisay, Mandaue and Lapu-Lapu are saved as Cebu)';
 
 /**
- * Normalize encounter city for display/storage. If input contains Talisay, Don Bosco, Holy Family, or Schoenstatt, returns Cebu (CEB).
- * Used so Community ID starts with CEB for these locations.
+ * Normalize an encounter city: known cities and aliases (Mandaue, Lapu-Lapu, Talisay → CEB;
+ * Compostela → DAN; Daanbantayan → DAA; Manila → MAN; Balamban → BAL) become their code.
+ * Anything else is returned trimmed and uppercased, as before.
  */
 export function normalizeEncounterCity(raw: string): string {
   if (!raw || !raw.trim()) return '';
-  const lower = raw.trim().toLowerCase();
-  const isCebuAlias = CEBU_ALIASES.some((alias) => lower.includes(alias));
-  if (isCebuAlias) return 'CEB';
-  return raw.trim().toUpperCase();
+  return knownCityCodeFor(raw) ?? raw.trim().toUpperCase();
 }
 
 /**
- * Resolve final city code to send to API: dropdown value or, if Others, normalized manual input (first 3 letters or CEB for aliases).
+ * Resolve the city code to send to the API: the dropdown value as-is, or for "Others" the
+ * typed city mapped through the shared alias table (first 3 letters when it is not a known city).
  */
 export function resolveCityCode(selectedValue: string, othersManualInput: string): string {
   if (selectedValue === 'OTHERS') {
-    const input = (othersManualInput || '').trim();
-    if (!input) return '';
-    const lower = input.toLowerCase();
-    if (CEBU_ALIASES.some((a) => lower.includes(a))) return 'CEB';
-    return input.substring(0, 3).toUpperCase();
+    return normalizeCityToCode(othersManualInput || '');
   }
   return selectedValue;
 }
