@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateLocation } from './chatbot-validators';
+import { validateLocation } from '@/utils/chatbot-validators';
 
 describe('validateLocation city names', () => {
   it.each([
