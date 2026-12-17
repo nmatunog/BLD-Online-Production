@@ -3,6 +3,7 @@ import {
   COMMUNITY_ID_FORMAT_MESSAGE,
   findCityCodeInText,
   isValidCommunityIdFormat,
+  EVENT_LOCATION_OPTIONS,
   KNOWN_CITY_CODES,
   normalizeCityToCode,
   normalizeCommunityId,
@@ -23,6 +24,8 @@ const CITY_CODE_TABLE: Record<string, string[]> = {
   DAA: ['Daanbantayan', 'Daan Bantayan', 'Daan-Bantayan', 'DAA'],
   DUM: ['Dumaguete', 'DUM'],
   ORM: ['Ormoc', 'ORM'],
+  CAM: ['Camotes', 'CAM'],
+  BAR: ['Barili', 'BAR'],
 };
 
 describe('normalizeCityToCode', () => {
@@ -46,7 +49,18 @@ describe('normalizeCityToCode', () => {
 
   it('has no COM code: Compostela shares DAN', () => {
     expect(KNOWN_CITY_CODES).not.toContain('COM');
-    expect(KNOWN_CITY_CODES).toEqual(expect.arrayContaining(['CEB', 'BAL', 'DAN', 'DUM', 'ORM', 'MAN', 'DAA']));
+    expect(KNOWN_CITY_CODES).toEqual(
+      expect.arrayContaining(['CEB', 'BAL', 'DAN', 'DUM', 'ORM', 'MAN', 'DAA', 'CAM', 'BAR']),
+    );
+  });
+
+  it('event Location dropdown: exactly Nilo\'s list, each label maps to its code', () => {
+    expect(EVENT_LOCATION_OPTIONS.map((o) => o.label)).toEqual([
+      'Cebu', 'Manila', 'Danao-Compostela', 'Balamban', 'Daan Bantayan', 'Camotes', 'Barili',
+    ]);
+    for (const { label, code } of EVENT_LOCATION_OPTIONS) {
+      expect(normalizeCityToCode(label)).toBe(code);
+    }
   });
 
   it('keeps the legacy substring aliases (e.g. a parish name)', () => {
@@ -82,6 +96,7 @@ describe('findCityCodeInText (event venues)', () => {
     ['Daanbantayan Parish Hall', 'DAA'],
     ['Danao City Gym', 'DAN'],
     ['Manila Cathedral', 'MAN'],
+    ['Camotes Islands Parish', 'CAM'],
   ])('%j → %s', (venue, code) => {
     expect(findCityCodeInText(venue)).toBe(code);
   });

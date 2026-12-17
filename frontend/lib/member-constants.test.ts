@@ -10,7 +10,7 @@ import {
   normalizeEncounterCity,
   resolveCityCode,
 } from './member-constants';
-import { normalizeCityToCode } from './city-code';
+import { DEFAULT_EVENT_LOCATION, EVENT_LOCATION_OPTIONS, normalizeCityToCode } from './city-code';
 
 /**
  * Nilo's final mapping (17 Dec 2026). The SAME table lives in
@@ -27,6 +27,8 @@ const CITY_CODE_TABLE: Record<string, string[]> = {
   DAA: ['Daanbantayan', 'Daan Bantayan', 'Daan-Bantayan', 'DAA'],
   DUM: ['Dumaguete', 'DUM'],
   ORM: ['Ormoc', 'ORM'],
+  CAM: ['Camotes', 'CAM'],
+  BAR: ['Barili', 'BAR'],
 };
 
 describe('city codes (same table as the backend)', () => {
@@ -77,6 +79,18 @@ describe('city codes (same table as the backend)', () => {
     expect(getCityLabel('DAA')).toBe('Daanbantayan');
     expect(getCityLabel('DAN')).toBe('Danao-Compostela');
     expect(getCityLabel('MAN')).toBe('Manila');
+    expect(getCityLabel('CAM')).toBe('Camotes');
+    expect(getCityLabel('BAR')).toBe('Barili');
+  });
+
+  it('event Location dropdown: Nilo\'s list, default Cebu, each maps to its code', () => {
+    expect(EVENT_LOCATION_OPTIONS.map((o) => o.label)).toEqual([
+      'Cebu', 'Manila', 'Danao-Compostela', 'Balamban', 'Daan Bantayan', 'Camotes', 'Barili',
+    ]);
+    expect(DEFAULT_EVENT_LOCATION).toBe('Cebu');
+    for (const { label, code } of EVENT_LOCATION_OPTIONS) {
+      expect(normalizeCityToCode(label)).toBe(code);
+    }
   });
 });
 

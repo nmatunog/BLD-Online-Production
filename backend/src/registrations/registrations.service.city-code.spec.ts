@@ -71,13 +71,19 @@ describe('RegistrationsService city codes for NEW members', () => {
       ['SM City Cebu', 'CEB'],
       ['Holy Family Parish', 'CEB'],
       ['Manila', 'MAN'],
+      ['Danao-Compostela', 'DAN'],
+      ['Daan Bantayan', 'DAA'],
+      ['Camotes', 'CAM'],
+      ['Barili', 'BAR'],
+      ['Talisay', 'CEB'],
     ])('%j → %s', (location, code) => {
       expect(derive(location)).toBe(code);
     });
 
-    it('keeps today’s fallback for other venues and empty locations', () => {
-      expect(derive('Waterfront Hotel')).toBe('WAT');
-      expect(derive('Ba')).toBe('BAX');
+    it('defaults any other location (a Cebu City venue) and empty to CEB', () => {
+      expect(derive('BLD Covenant Community Center')).toBe('CEB');
+      expect(derive('Waterfront Hotel')).toBe('CEB');
+      expect(derive('Ba')).toBe('CEB');
       expect(derive('')).toBe('CEB');
       expect(derive(null)).toBe('CEB');
       expect(derive('123 !!')).toBe('CEB');
