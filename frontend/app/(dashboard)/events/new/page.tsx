@@ -15,6 +15,7 @@ import { toast } from 'sonner';
 import { eventsService, type ProgramCatalogEntry } from '@/services/events.service';
 import { MINISTRIES_BY_APOSTOLATE } from '@/lib/member-constants';
 import DashboardHeader from '@/components/layout/DashboardHeader';
+import { DEFAULT_EVENT_LOCATION, DEFAULT_EVENT_VENUE, EVENT_LOCATION_OPTIONS } from '@/lib/city-code';
 
 export default function EventsNewPage() {
   const router = useRouter();
@@ -30,8 +31,8 @@ export default function EventsNewPage() {
     recurrenceDays: [] as string[],
     startTime: '19:00',
     endTime: '21:00',
-    location: 'BLD Covenant Community Center',
-    venue: '',
+    location: DEFAULT_EVENT_LOCATION,
+    venue: DEFAULT_EVENT_VENUE,
   });
 
   // Program Dialog
@@ -45,8 +46,8 @@ export default function EventsNewPage() {
     startTime: '08:00',
     endTime: '17:00',
     serialNumber: 1,
-    location: 'BLD Covenant Community Center',
-    venue: '',
+    location: DEFAULT_EVENT_LOCATION,
+    venue: DEFAULT_EVENT_VENUE,
     classNumber: undefined as number | undefined,
   });
 
@@ -113,8 +114,8 @@ export default function EventsNewPage() {
           recurrenceDays: [],
           startTime: '19:00',
           endTime: '21:00',
-          location: 'BLD Covenant Community Center',
-          venue: '',
+          location: DEFAULT_EVENT_LOCATION,
+          venue: DEFAULT_EVENT_VENUE,
         });
         router.push('/events');
       } else {
@@ -151,8 +152,8 @@ export default function EventsNewPage() {
           startTime: '08:00',
           endTime: '17:00',
           serialNumber: 1,
-          location: 'BLD Covenant Community Center',
-          venue: '',
+          location: DEFAULT_EVENT_LOCATION,
+          venue: DEFAULT_EVENT_VENUE,
           classNumber: undefined,
         });
         router.push('/events');
@@ -344,12 +345,22 @@ export default function EventsNewPage() {
               </div>
               <div>
                 <Label htmlFor="wsc-location">Location *</Label>
-                <Input
+                <select
                   id="wsc-location"
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                   value={wscForm.location}
                   onChange={(e) => setWscForm({ ...wscForm, location: e.target.value })}
-                  placeholder="e.g., BLD Covenant Community Center"
-                />
+                  aria-describedby="wsc-location-help"
+                >
+                  {EVENT_LOCATION_OPTIONS.map((opt) => (
+                    <option key={opt.code} value={opt.label}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <p id="wsc-location-help" className="mt-1 text-xs text-gray-500">
+                  Area used in Community IDs of new members from this event. Mandaue, Talisay and Cebu City venues are Cebu.
+                </p>
               </div>
               <div>
                 <Label htmlFor="wsc-venue">Venue</Label>
@@ -357,7 +368,7 @@ export default function EventsNewPage() {
                   id="wsc-venue"
                   value={wscForm.venue}
                   onChange={(e) => setWscForm({ ...wscForm, venue: e.target.value })}
-                  placeholder="Optional: specific room or area"
+                  placeholder="e.g., BLD Covenant Community Center, Main Hall"
                 />
               </div>
               <div className="flex gap-2 pt-4">
@@ -479,12 +490,22 @@ export default function EventsNewPage() {
               </div>
               <div>
                 <Label htmlFor="program-location">Location</Label>
-                <Input
+                <select
                   id="program-location"
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                   value={programForm.location}
                   onChange={(e) => setProgramForm({ ...programForm, location: e.target.value })}
-                  placeholder="e.g., BLD Covenant Community Center"
-                />
+                  aria-describedby="program-location-help"
+                >
+                  {EVENT_LOCATION_OPTIONS.map((opt) => (
+                    <option key={opt.code} value={opt.label}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <p id="program-location-help" className="mt-1 text-xs text-gray-500">
+                  Area used in Community IDs of new members from this event. Mandaue, Talisay and Cebu City venues are Cebu.
+                </p>
               </div>
               <div>
                 <Label htmlFor="program-venue">Venue</Label>
@@ -492,7 +513,7 @@ export default function EventsNewPage() {
                   id="program-venue"
                   value={programForm.venue}
                   onChange={(e) => setProgramForm({ ...programForm, venue: e.target.value })}
-                  placeholder="Optional: specific room or area"
+                  placeholder="e.g., BLD Covenant Community Center, Main Hall"
                 />
               </div>
               <div className="flex gap-2 pt-4">

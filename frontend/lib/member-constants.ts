@@ -157,6 +157,8 @@ export const ENCOUNTER_CITY_OPTIONS = [
   { value: 'DUM', label: 'Dumaguete' },
   { value: 'ORM', label: 'Ormoc' },
   { value: 'MAN', label: 'Manila' },
+  { value: 'CAM', label: 'Camotes' },
+  { value: 'BAR', label: 'Barili' },
   { value: 'OTHERS', label: 'Others' },
 ] as const;
 

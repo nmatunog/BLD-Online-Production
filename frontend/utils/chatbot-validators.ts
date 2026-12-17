@@ -27,6 +27,8 @@ const CITY_NAME_BY_CODE: Record<KnownCityCode, string> = {
   DUM: 'Dumaguete',
   ORM: 'Ormoc',
   MAN: 'Manila',
+  CAM: 'Camotes',
+  BAR: 'Barili',
 };
 
 export const validateLocation = (location: string): ValidationResult => {

@@ -2226,20 +2226,15 @@ export class RegistrationsService {
   }
 
   /**
-   * City code for a member created from a candidate promotion, derived from the event location.
-   * 1. The whole location is a known city / alias / code ("Mandaue", "Lapu-Lapu City", "DAA") → its code.
-   * 2. A known city NAME appears as a whole word in a venue ("Mandaue City Sports Complex") → its code.
-   * 3. Otherwise today's rule: letters only, first 3, padded with X; empty → CEB.
+   * City code for a member created from a candidate promotion, from the event's Location
+   * (the area dropdown: Cebu, Manila, Danao-Compostela, Balamban, Daan Bantayan, Camotes, Barili).
+   * 1. A known area / alias / code ("Cebu", "Mandaue", "Lapu-Lapu City", "DAA") → its code.
+   * 2. A known area NAME as a whole word in older free-text locations ("Mandaue City Sports Complex") → its code.
+   * 3. Anything else — any Cebu City venue such as "BLD Covenant Community Center", or empty → CEB.
    */
   private deriveCityCode(location?: string | null): string {
     if (isKnownCityInput(location)) return normalizeCityToCode(location);
-    const named = findCityCodeInText(location);
-    if (named) return named;
-    const letters = String(location || '')
-      .toUpperCase()
-      .replace(/[^A-Z]/g, '');
-    if (!letters) return 'CEB';
-    return letters.substring(0, 3).padEnd(3, 'X');
+    return findCityCodeInText(location) ?? 'CEB';
   }
 
   private async reserveNextCommunityId(

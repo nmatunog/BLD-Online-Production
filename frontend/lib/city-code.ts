@@ -4,7 +4,7 @@
  * Both test files carry the same mapping table so the two cannot drift apart.
  */
 
-export const KNOWN_CITY_CODES = ['CEB', 'BAL', 'DAN', 'DUM', 'ORM', 'MAN', 'DAA'] as const;
+export const KNOWN_CITY_CODES = ['CEB', 'BAL', 'DAN', 'DUM', 'ORM', 'MAN', 'DAA', 'CAM', 'BAR'] as const;
 export type KnownCityCode = (typeof KNOWN_CITY_CODES)[number];
 
 /** Exact aliases in normalized form: lowercase, punctuation → spaces, single spaces, no trailing " city". */
@@ -27,7 +27,26 @@ export const CITY_CODE_ALIASES: Readonly<Record<string, KnownCityCode>> = {
   'daan bantayan': 'DAA',
   dumaguete: 'DUM',
   ormoc: 'ORM',
+  camotes: 'CAM',
+  barili: 'BAR',
 };
+
+/**
+ * Event "Location" dropdown: the area used for Community IDs of members created from the event.
+ * The free-text "Venue" field holds the specific place. Same list as the backend.
+ */
+export const EVENT_LOCATION_OPTIONS: ReadonlyArray<{ label: string; code: KnownCityCode }> = [
+  { label: 'Cebu', code: 'CEB' },
+  { label: 'Manila', code: 'MAN' },
+  { label: 'Danao-Compostela', code: 'DAN' },
+  { label: 'Balamban', code: 'BAL' },
+  { label: 'Daan Bantayan', code: 'DAA' },
+  { label: 'Camotes', code: 'CAM' },
+  { label: 'Barili', code: 'BAR' },
+];
+
+export const DEFAULT_EVENT_LOCATION = 'Cebu';
+export const DEFAULT_EVENT_VENUE = 'BLD Covenant Community Center';
 
 /** Only these legacy aliases still match as substrings. Never add short tokens like "man" or "lap". */
 const LEGACY_SUBSTRING_CEBU_ALIASES = ['talisay', 'don bosco', 'holy family', 'schoenstatt'];

@@ -6,7 +6,7 @@
  * (both test files carry the same table so the two cannot drift apart).
  */
 
-export const KNOWN_CITY_CODES = ['CEB', 'BAL', 'DAN', 'DUM', 'ORM', 'MAN', 'DAA'] as const;
+export const KNOWN_CITY_CODES = ['CEB', 'BAL', 'DAN', 'DUM', 'ORM', 'MAN', 'DAA', 'CAM', 'BAR'] as const;
 export type KnownCityCode = (typeof KNOWN_CITY_CODES)[number];
 
 /**
@@ -32,12 +32,28 @@ export const CITY_CODE_ALIASES: Readonly<Record<string, KnownCityCode>> = {
   'daan bantayan': 'DAA',
   dumaguete: 'DUM',
   ormoc: 'ORM',
+  camotes: 'CAM',
+  barili: 'BAR',
 };
 
 /**
  * The only aliases still matched as substrings (today's behaviour, e.g. "Holy Family Parish").
  * Do NOT add new ones: short tokens like "man" or "lap" would make Manila and Mandaue collide.
  */
+/**
+ * Event "Location" dropdown (the area that goes into Community IDs of members created from an
+ * event). The free-text "Venue" field holds the specific place. Keep in sync with the frontend.
+ */
+export const EVENT_LOCATION_OPTIONS: ReadonlyArray<{ label: string; code: KnownCityCode }> = [
+  { label: 'Cebu', code: 'CEB' },
+  { label: 'Manila', code: 'MAN' },
+  { label: 'Danao-Compostela', code: 'DAN' },
+  { label: 'Balamban', code: 'BAL' },
+  { label: 'Daan Bantayan', code: 'DAA' },
+  { label: 'Camotes', code: 'CAM' },
+  { label: 'Barili', code: 'BAR' },
+];
+
 const LEGACY_SUBSTRING_CEBU_ALIASES = ['talisay', 'don bosco', 'holy family', 'schoenstatt'];
 
 /** Lowercase, punctuation → space, collapse spaces, drop a trailing " city". */
