@@ -3,6 +3,7 @@ import {
   COMMUNITY_ID_FORMAT_MESSAGE,
   findCityCodeInText,
   isValidCommunityIdFormat,
+  DEFAULT_EVENT_LOCATION,
   EVENT_LOCATION_OPTIONS,
   KNOWN_CITY_CODES,
   normalizeCityToCode,
@@ -61,6 +62,11 @@ describe('normalizeCityToCode', () => {
     for (const { label, code } of EVENT_LOCATION_OPTIONS) {
       expect(normalizeCityToCode(label)).toBe(code);
     }
+  });
+
+  it('auto-created events (Community Worship, LSS, programs) default to the Cebu area', () => {
+    expect(DEFAULT_EVENT_LOCATION).toBe('Cebu');
+    expect(normalizeCityToCode(DEFAULT_EVENT_LOCATION)).toBe('CEB');
   });
 
   it('keeps the legacy substring aliases (e.g. a parish name)', () => {
