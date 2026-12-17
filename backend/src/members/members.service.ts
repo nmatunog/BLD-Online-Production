@@ -42,6 +42,13 @@ import {
 import { planMinistryHistorySync } from './member-ministry-history.helpers';
 import { resolveCommunityStartDate } from '../reports/attendance-monitoring.helpers';
 import { MAX_BULK_PERMANENT_DELETE } from './dto/bulk-permanent-delete.dto';
+import {
+  COMMUNITY_ID_FORMAT_MESSAGE,
+  communityIdComparisonKey,
+  isValidCommunityIdFormat,
+  normalizeCityToCode,
+  normalizeCommunityId,
+} from '../common/utils/city-code.util';
 
 export type BulkPermanentDeleteItemResult = {
   memberId: string;
@@ -69,25 +76,6 @@ export const ADMIN_ACTIVATION_ROLES: UserRole[] = [
 
 export const BULK_PERMANENT_DELETE_TX_MAX_WAIT_MS = 10_000;
 export const BULK_PERMANENT_DELETE_TX_TIMEOUT_MS = 30_000;
-
-/** Inputs that map to Cebu (Community ID starts with CEB) */
-const CEBU_ALIASES = ['talisay', 'don bosco', 'holy family', 'schoenstatt'];
-const KNOWN_CITY_CODES = ['CEB', 'BAL', 'DAN', 'DUM', 'ORM', 'MAN'];
-
-/**
- * Normalize city to 3-letter code for storage and Community ID.
- * Talisay, Don Bosco, Holy Family, Schoenstatt → CEB.
- */
-function normalizeCityToCode(input: string): string {
-  if (!input || typeof input !== 'string') return '';
-  const raw = input.trim();
-  if (!raw) return '';
-  const lower = raw.toLowerCase();
-  if (CEBU_ALIASES.some((alias) => lower.includes(alias))) return 'CEB';
-  const upper = raw.toUpperCase();
-  if (KNOWN_CITY_CODES.includes(upper)) return upper;
-  return upper.substring(0, 3);
-}
 
 @Injectable()
 export class MembersService implements OnModuleInit {
@@ -809,17 +797,34 @@ export class MembersService implements OnModuleInit {
       updateData.nickname = updateMemberDto.nickname || null;
     }
     if (options?.allowCommunityId && updateMemberDto.communityId !== undefined) {
-      const raw = updateMemberDto.communityId != null ? String(updateMemberDto.communityId).trim() : '';
-      if (raw) {
-        const existing = await this.prisma.member.findFirst({
-          where: { communityId: raw, id: { not: id } },
+      const nextId =
+        updateMemberDto.communityId != null ? normalizeCommunityId(String(updateMemberDto.communityId)) : '';
+      // Edit Member re-sends the current ID on every Super User save. An unchanged ID (even a
+      // legacy one that fails the format, e.g. BLD-ME4001) must not block saving other fields,
+      // and is left exactly as stored.
+      const unchanged = nextId !== '' && nextId === normalizeCommunityId(member.communityId);
+      if (nextId && !unchanged) {
+        if (!isValidCommunityIdFormat(nextId)) {
+          throw new BadRequestException(COMMUNITY_ID_FORMAT_MESSAGE);
+        }
+        const nextKey = communityIdComparisonKey(nextId);
+        // Exact (case-insensitive) match, plus legacy rows stored with spaces ("CEB-SPE 1101").
+        const candidates = await this.prisma.member.findMany({
+          where: {
+            id: { not: id },
+            OR: [
+              { communityId: { equals: nextId, mode: 'insensitive' } },
+              { communityId: { contains: ' ' } },
+            ],
+          },
+          select: { id: true, communityId: true },
         });
-        if (existing) {
+        if (candidates.some((other) => communityIdComparisonKey(other.communityId) === nextKey)) {
           throw new BadRequestException(
-            `Community ID "${raw}" is already in use by another member.`,
+            `Community ID "${nextId}" is already in use by another member.`,
           );
         }
-        updateData.communityId = raw;
+        updateData.communityId = nextId;
       }
     }
     if (updateMemberDto.city !== undefined) {

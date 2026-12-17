@@ -37,6 +37,9 @@ import {
   capitalizeLocation,
   getMiddleInitial,
   ENCOUNTER_CITY_OPTIONS,
+  CITY_OTHERS_PLACEHOLDER,
+  communityIdEditError,
+  communityIdToSend,
   resolveCityCode,
   getCityLabel,
 } from '@/lib/member-constants';
@@ -805,6 +808,14 @@ export default function MembersPage() {
     
     if (!editingMember || isSavingPhoto) return;
 
+    if (userRole === 'SUPER_USER') {
+      const communityIdError = communityIdEditError(editForm.communityId, editingMember.communityId);
+      if (communityIdError) {
+        toast.error(communityIdError);
+        return;
+      }
+    }
+
     // Only send fields that are allowed by the backend DTO
     // Apostolate/ministry: send null when empty so backend validation accepts (valid apostolates list)
     const apostolate = (editForm.apostolate || '').trim() || null;
@@ -837,7 +848,7 @@ export default function MembersPage() {
       ministryStartDate: editForm.ministryStartDate?.trim() || null,
     };
     if (userRole === 'SUPER_USER' && editForm.communityId?.trim()) {
-      updateData.communityId = editForm.communityId.trim();
+      updateData.communityId = communityIdToSend(editForm.communityId, editingMember.communityId);
     }
     // Upload a photo that didn't save earlier through the photo endpoint (long timeout),
     // so the profile save itself stays fast.
@@ -1911,7 +1922,13 @@ export default function MembersPage() {
                       disabled={userRole !== 'SUPER_USER'}
                       readOnly={userRole !== 'SUPER_USER'}
                       className={userRole !== 'SUPER_USER' ? 'bg-gray-200 cursor-not-allowed' : ''}
+                      aria-describedby={userRole === 'SUPER_USER' ? 'edit-community-id-hint' : undefined}
                     />
+                    {userRole === 'SUPER_USER' && (
+                      <p id="edit-community-id-hint" className="mt-1 text-xs text-gray-500">
+                        Format: CEB-SPE1102, no spaces
+                      </p>
+                    )}
                   </div>
                   <div className="grid grid-cols-2 gap-4">
                     <div>
@@ -1936,7 +1953,7 @@ export default function MembersPage() {
                               id="edit-city-others"
                               name="cityOthers"
                               type="text"
-                              placeholder="Enter location (e.g. Talisay, Don Bosco → saved as Cebu)"
+                              placeholder={CITY_OTHERS_PLACEHOLDER}
                               value={editForm.cityOthers}
                               onChange={(e) => setEditForm({ ...editForm, cityOthers: e.target.value })}
                               className="mt-2"

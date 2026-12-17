@@ -22,6 +22,9 @@ import {
   CIVIL_STATUSES,
   GENDERS,
   ENCOUNTER_CITY_OPTIONS,
+  CITY_OTHERS_PLACEHOLDER,
+  communityIdEditError,
+  communityIdToSend,
   resolveCityCode,
   getCityLabel,
   getMinistriesForApostolate,
@@ -153,6 +156,14 @@ export default function ProfilePage() {
   const handleSave = async () => {
     if (!member) return;
 
+    if (userRole === 'SUPER_USER') {
+      const communityIdError = communityIdEditError(editForm.communityId, member.communityId);
+      if (communityIdError) {
+        toast.error(communityIdError);
+        return;
+      }
+    }
+
     setSaving(true);
     try {
       // Only send fields that are actually part of the member/user update (match Members management)
@@ -182,7 +193,7 @@ export default function ProfilePage() {
         dateOfEncounter: editForm.dateOfEncounter?.trim() || null,
       };
       if (userRole === 'SUPER_USER' && editForm.communityId?.trim()) {
-        updateData.communityId = editForm.communityId.trim();
+        updateData.communityId = communityIdToSend(editForm.communityId, member.communityId);
       }
 
       // Remove undefined values
@@ -769,7 +780,7 @@ export default function ProfilePage() {
                         value={editForm.communityId}
                         onChange={(e) => setEditForm({...editForm, communityId: e.target.value.toUpperCase()})}
                         className="mt-2 h-12 text-lg font-mono"
-                        placeholder="e.g. CEB-ME-1801"
+                        placeholder="e.g. CEB-ME1801"
                       />
                     ) : (
                       <p className="mt-2 text-lg font-mono text-gray-800 bg-gray-100 px-3 py-2 rounded">
@@ -797,7 +808,7 @@ export default function ProfilePage() {
                         {editForm.city === 'OTHERS' && (
                           <Input
                             type="text"
-                            placeholder="Enter location (Talisay, Don Bosco, etc. → saved as Cebu)"
+                            placeholder={CITY_OTHERS_PLACEHOLDER}
                             value={editForm.cityOthers}
                             onChange={(e) => setEditForm({ ...editForm, cityOthers: e.target.value })}
                             className="mt-2 h-12 text-lg"

@@ -1,3 +1,4 @@
+import { knownCityCodeFor, type KnownCityCode } from '@/lib/city-code';
 // Chatbot Input Validators
 // Validates user input during chatbot signup conversation
 
@@ -17,10 +18,17 @@ export const validateName = (name: string): ValidationResult => {
   return { valid: true, normalized: name.trim() };
 };
 
-/** Inputs that map to Cebu (Community ID CEB) */
-const CEBU_ALIASES = ['talisay', 'don bosco', 'holy family', 'schoenstatt'];
-const LOCATION_ALIASES: Record<string, string> = {
-  balambam: 'Balamban',
+/** Display name returned for each known city code (matches ENCOUNTER_CITY_OPTIONS labels). */
+const CITY_NAME_BY_CODE: Record<KnownCityCode, string> = {
+  CEB: 'Cebu',
+  BAL: 'Balamban',
+  DAN: 'Danao-Compostela',
+  DAA: 'Daanbantayan',
+  DUM: 'Dumaguete',
+  ORM: 'Ormoc',
+  MAN: 'Manila',
+  CAM: 'Camotes',
+  BAR: 'Barili',
 };
 
 export const validateLocation = (location: string): ValidationResult => {
@@ -32,13 +40,11 @@ export const validateLocation = (location: string): ValidationResult => {
   }
 
   const raw = location.trim();
-  const lower = raw.toLowerCase();
-  if (LOCATION_ALIASES[lower]) {
-    return { valid: true, normalized: LOCATION_ALIASES[lower] };
-  }
-  // Normalize Cebu aliases to "Cebu" so Community ID is CEB-...
-  if (CEBU_ALIASES.some((alias) => lower.includes(alias))) {
-    return { valid: true, normalized: 'Cebu' };
+  // Same alias table as Community ID generation: Mandaue / Lapu-Lapu / Talisay → Cebu,
+  // Compostela → Danao-Compostela, Daanbantayan variants, Balambam typo → Balamban, Manila stays Manila.
+  const code = knownCityCodeFor(raw);
+  if (code) {
+    return { valid: true, normalized: CITY_NAME_BY_CODE[code] };
   }
 
   const titleCased = raw

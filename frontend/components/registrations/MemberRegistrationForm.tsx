@@ -16,6 +16,8 @@ import { Loader2, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { registrationsService, type RegisterMemberRequest } from '@/services/registrations.service';
 import { membersService } from '@/services/members.service';
+// CITY-ENCOUNTERTYPECLASSNUMBER+SEQUENCE, e.g. CEB-ME1801 (shared with the backend rules)
+import { isValidCommunityIdFormat } from '@/lib/city-code';
 
 interface MemberRegistrationFormProps {
   eventId: string;
@@ -42,14 +44,6 @@ export default function MemberRegistrationForm({
     emergencyContact: '',
   });
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
-
-  // Validate community ID format: CITY-ENCOUNTERTYPECLASSNUMBER+SEQUENCE
-  // Example: CEB-ME1801 (Cebu, ME, Class 18, Sequence 01)
-  // Pattern: 3-letter city code, hyphen, 2-4 letter encounter type, 2-digit class, 2-digit sequence
-  const isValidCommunityIdFormat = (communityId: string): boolean => {
-    const pattern = /^[A-Z]{3}-[A-Z]{2,4}\d{2}\d{2}$/;
-    return pattern.test(communityId);
-  };
 
   useEffect(() => {
     if (!isOpen) {

@@ -37,7 +37,7 @@ export class EnsureLssShepherdingDto {
 
   /**
    * Location for shepherding sessions (optional)
-   * Default: "BLD Covenant Community Center"
+   * Area from the event Location dropdown. Default: "Cebu"
    */
   @IsOptional()
   @IsString()

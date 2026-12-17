@@ -24,6 +24,11 @@ import {
   isHolyMassTuesday,
 } from '../common/utils/manila-date.helper';
 import { inferSeriesCode } from '../common/utils/event-series-code.helper';
+import {
+  DEFAULT_EVENT_LOCATION,
+  DEFAULT_EVENT_MAIN_HALL_VENUE,
+  DEFAULT_EVENT_VENUE,
+} from '../common/utils/city-code.util';
 
 /** Number of weeks ahead to auto-create recurring occurrence rows */
 const RECURRING_OCCURRENCE_WEEKS_AHEAD = 24;
@@ -2273,8 +2278,8 @@ export class EventsService implements OnModuleInit {
           endDate: endTime,
           startTime: '19:00',
           endTime: '21:00',
-          location: 'BLD Covenant Community Center',
-          venue: 'Main Hall',
+          location: DEFAULT_EVENT_LOCATION,
+          venue: DEFAULT_EVENT_MAIN_HALL_VENUE,
           status: EventStatus.UPCOMING,
           hasRegistration: false,
           ministry: null, // General / all ministries
@@ -2513,8 +2518,8 @@ export class EventsService implements OnModuleInit {
         endDate: new Date(data.endDate),
         startTime: data.startTime || null,
         endTime: data.endTime || null,
-        location: data.location || 'BLD Covenant Community Center',
-        venue: data.venue || null,
+        location: data.location || DEFAULT_EVENT_LOCATION,
+        venue: data.venue || (data.location ? null : DEFAULT_EVENT_VENUE),
         status: EventStatus.UPCOMING,
         hasRegistration: true, // Annual programs typically require registration
         encounterType: ('encounterType' in program ? program.encounterType : null) || null,
@@ -2562,8 +2567,8 @@ export class EventsService implements OnModuleInit {
   async ensureLssShepherdingTrack(
     lssWeekendDate: Date,
     year: number,
-    location: string = 'BLD Covenant Community Center',
-    venue: string = 'Main Hall',
+    location: string = DEFAULT_EVENT_LOCATION,
+    venue: string = DEFAULT_EVENT_MAIN_HALL_VENUE,
     createdById?: string,
   ): Promise<{ eventsCreated: number; sessionTitles: string[] }> {
     const {

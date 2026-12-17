@@ -33,7 +33,7 @@ export class EnsureWscSeriesDto {
   @IsNotEmpty()
   endTime!: string;
 
-  /** Location (e.g., "BLD Covenant Community Center") */
+  /** Location: an area from the event Location dropdown (e.g., "Cebu"); the place goes in venue */
   @IsString()
   @IsNotEmpty()
   location!: string;

@@ -284,6 +284,23 @@ export default function EventChatbot({ onClose, onSuccess }: EventChatbotProps) 
           {messages.map((msg, idx) => (
             <Fragment key={idx}>
               <ChatMessage message={msg} />
+              {msg.role === 'bot' && msg.choices && idx === messages.length - 1 && !eventComplete && (
+                <div className="flex flex-wrap gap-2 -mt-1 mb-2" role="group" aria-label="Choose an answer">
+                  {msg.choices.map((choice) => (
+                    <Button
+                      key={choice}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="min-h-10 border-purple-300 text-purple-800 hover:bg-purple-50"
+                      disabled={isProcessing}
+                      onClick={() => handleSendMessage(choice)}
+                    >
+                      {choice}
+                    </Button>
+                  ))}
+                </div>
+              )}
               {msg.role === 'bot' && msg.editStep != null && (
                 <div className="flex justify-start -mt-2 mb-2">
                   <Button
