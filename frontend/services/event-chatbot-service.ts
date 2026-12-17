@@ -2,6 +2,20 @@
 // Handles conversation flow for creating events via chatbot
 
 import { MINISTRIES_BY_APOSTOLATE } from '@/lib/member-constants';
+import { EVENT_LOCATION_OPTIONS, knownCityCodeFor } from '@/lib/city-code';
+
+/** The event Location dropdown labels, offered as tap-to-answer choices. */
+export const EVENT_LOCATION_LABELS = EVENT_LOCATION_OPTIONS.map((o) => o.label);
+
+const LOCATION_QUESTION =
+  'Where will this event take place? Choose the area (used in Community IDs of new members): ' +
+  `${EVENT_LOCATION_LABELS.join(', ')}. Cebu City, Mandaue and Talisay venues are Cebu.`;
+
+/** Map a typed or tapped answer to one of the event Location labels ("mandaue" → "Cebu"), or null. */
+export function eventLocationFor(input: string): string | null {
+  const code = knownCityCodeFor(input);
+  return EVENT_LOCATION_OPTIONS.find((o) => o.code === code)?.label ?? null;
+}
 
 const MINISTRY_OPTIONS = Object.values(MINISTRIES_BY_APOSTOLATE).flat();
 
@@ -74,6 +88,8 @@ export interface EventChatMessage {
   editStep?: string;
   /** User input that led to this response (for Edit prefill) */
   editUserValue?: string;
+  /** Tap-to-answer options shown under this bot message (e.g. the event Location areas) */
+  choices?: string[];
 }
 
 interface EventCreationData {
@@ -717,8 +733,9 @@ class EventChatbotService {
       this.state.step = 'collectingLocation';
       return {
         role: 'bot',
-        content: 'No end time set.\n\nWhere will this event take place? (Please provide the location)',
+        content: `No end time set.\n\n${LOCATION_QUESTION}`,
         timestamp: new Date(),
+        choices: EVENT_LOCATION_LABELS,
       };
     }
 
@@ -743,25 +760,30 @@ class EventChatbotService {
     this.state.step = 'collectingLocation';
     return {
       role: 'bot',
-      content: `Great! End time: ${timeStr}\n\nWhere will this event take place? (Please provide the location)`,
+      content: `Great! End time: ${timeStr}\n\n${LOCATION_QUESTION}`,
       timestamp: new Date(),
+      choices: EVENT_LOCATION_LABELS,
     };
   }
 
   private handleLocation(input: string): EventChatMessage {
-    if (!input || input.length < 3) {
+    const location = eventLocationFor(input);
+    if (!location) {
       return {
         role: 'bot',
-        content: 'Please provide a valid location (at least 3 characters).',
+        content:
+          `Please choose one of the areas: ${EVENT_LOCATION_LABELS.join(', ')}.\n\n` +
+          'For a venue in Cebu City, Mandaue or Talisay, choose Cebu — you can name the venue next.',
         timestamp: new Date(),
+        choices: EVENT_LOCATION_LABELS,
       };
     }
 
-    this.state.data.location = input;
+    this.state.data.location = location;
     this.state.step = 'collectingVenue';
     return {
       role: 'bot',
-      content: `Perfect! Location: "${input}"\n\nIs there a specific venue or room? (e.g., Main Hall, Room 101, or type "skip" to skip)`,
+      content: `Perfect! Location: ${location}\n\nWhat is the venue or room? (e.g., BLD Covenant Community Center, Main Hall, or type "skip" to skip)`,
       timestamp: new Date(),
     };
   }
