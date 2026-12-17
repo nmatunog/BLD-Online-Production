@@ -23,25 +23,11 @@ import { ADMIN_ACTIVATION_MESSAGE, roleRequiresCredentials } from './auth.consta
 import { normalizePhoneNumber, phoneToE164 } from '../common/utils/phone.util';
 import { SignupUpdateDto } from './dto/signup-lookup.dto';
 import { MembersService } from '../members/members.service';
+import { normalizeCityToCode } from '../common/utils/city-code.util';
 
 /** True for the deliberate "admin-locked account" rejection, so catch-all blocks can rethrow it. */
 function isAdminActivationError(error: unknown): boolean {
   return error instanceof UnauthorizedException && error.message === ADMIN_ACTIVATION_MESSAGE;
-}
-
-/** Inputs that map to Cebu (Community ID starts with CEB) */
-const CEBU_ALIASES = ['talisay', 'don bosco', 'holy family', 'schoenstatt'];
-const KNOWN_CITY_CODES = ['CEB', 'BAL', 'DAN', 'DUM', 'ORM', 'MAN'];
-
-function normalizeCityToCode(input: string): string {
-  if (!input || typeof input !== 'string') return '';
-  const raw = input.trim();
-  if (!raw) return '';
-  const lower = raw.toLowerCase();
-  if (CEBU_ALIASES.some((alias) => lower.includes(alias))) return 'CEB';
-  const upper = raw.toUpperCase();
-  if (KNOWN_CITY_CODES.includes(upper)) return upper;
-  return upper.substring(0, 3);
 }
 
 @Injectable()

@@ -30,6 +30,16 @@ import {
 } from '../common/utils/event-checkin-session-slots.util';
 import { assertEventStaffAccessByEventId } from '../common/utils/event-staff-access.util';
 import * as bcrypt from 'bcryptjs';
+import {
+  findCityCodeInText,
+  isKnownCityInput,
+  normalizeCityToCode,
+} from '../common/utils/city-code.util';
+
+/** City code stored on (and used in the Community ID of) a NEW member created from a registration. */
+function newMemberCityCode(city: string): string {
+  return normalizeCityToCode(city) || city.substring(0, 3).toUpperCase();
+}
 
 @Injectable()
 export class RegistrationsService {
@@ -263,10 +273,11 @@ export class RegistrationsService {
 
             // Generate Community ID (city and encounterType are guaranteed to exist due to outer if check)
             const city = registerNonMemberDto.city!;
+            const cityCode = newMemberCityCode(city);
             const encounterType = registerNonMemberDto.encounterType!;
             const communityId = await this.reserveNextCommunityId(
               this.prisma,
-              city,
+              cityCode,
               encounterType,
               registerNonMemberDto.classNumber!,
             );
@@ -281,7 +292,7 @@ export class RegistrationsService {
                 suffix: registerNonMemberDto.nameSuffix || null,
                 nickname: registerNonMemberDto.nickname || null,
                 communityId,
-                city: city.toUpperCase(),
+                city: cityCode,
                 encounterType: encounterType.toUpperCase(),
                 classNumber: classNum,
                 apostolate: registerNonMemberDto.apostolate || null,
@@ -310,10 +321,11 @@ export class RegistrationsService {
 
           // Generate Community ID (city and encounterType are guaranteed to exist due to outer if check)
           const city = registerNonMemberDto.city!;
+          const cityCode = newMemberCityCode(city);
           const encounterType = registerNonMemberDto.encounterType!;
           const communityId = await this.reserveNextCommunityId(
             this.prisma,
-            city,
+            cityCode,
             encounterType,
             registerNonMemberDto.classNumber!,
           );
@@ -342,7 +354,7 @@ export class RegistrationsService {
                 suffix: registerNonMemberDto.nameSuffix || null,
                 nickname: registerNonMemberDto.nickname || null,
                 communityId,
-                city: city.toUpperCase(),
+                city: cityCode,
                 encounterType: encounterType.toUpperCase(),
                 classNumber: classNum,
                 apostolate: registerNonMemberDto.apostolate || null,
@@ -2213,7 +2225,16 @@ export class RegistrationsService {
     return { encounterType: m[1], classNumber };
   }
 
+  /**
+   * City code for a member created from a candidate promotion, derived from the event location.
+   * 1. The whole location is a known city / alias / code ("Mandaue", "Lapu-Lapu City", "DAA") → its code.
+   * 2. A known city NAME appears as a whole word in a venue ("Mandaue City Sports Complex") → its code.
+   * 3. Otherwise today's rule: letters only, first 3, padded with X; empty → CEB.
+   */
   private deriveCityCode(location?: string | null): string {
+    if (isKnownCityInput(location)) return normalizeCityToCode(location);
+    const named = findCityCodeInText(location);
+    if (named) return named;
     const letters = String(location || '')
       .toUpperCase()
       .replace(/[^A-Z]/g, '');

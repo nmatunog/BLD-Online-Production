@@ -1,6 +1,10 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { Member } from '@prisma/client';
+import {
+  isValidCommunityIdFormat as isValidCommunityIdFormatUtil,
+  normalizeCommunityId as normalizeCommunityIdUtil,
+} from '../utils/city-code.util';
 
 @Injectable()
 export class MemberLookupService {
@@ -49,17 +53,14 @@ export class MemberLookupService {
    * Pattern: 3-letter city code, hyphen, 2-4 letter encounter type, 2-digit class, 2-digit sequence
    */
   isValidCommunityIdFormat(communityId: string): boolean {
-    // Format: CITY-ENCOUNTERTYPECLASSNUMBER+SEQUENCE
-    // Example: CEB-ME1801, CEB-SE2001, MAN-SPE1502
-    const pattern = /^[A-Z]{3}-[A-Z]{2,4}\d{2}\d{2}$/;
-    return pattern.test(communityId);
+    return isValidCommunityIdFormatUtil(communityId);
   }
 
   /**
    * Normalize communityId (uppercase, trim)
    */
   normalizeCommunityId(communityId: string): string {
-    return communityId.trim().toUpperCase();
+    return normalizeCommunityIdUtil(communityId);
   }
 }
 
