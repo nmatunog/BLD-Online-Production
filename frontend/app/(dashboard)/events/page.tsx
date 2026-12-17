@@ -34,6 +34,7 @@ import {
   isPastEventCategory,
 } from '@/lib/event-checkin-window';
 import { getErrorMessage } from '@/lib/get-error-message';
+import { DEFAULT_EVENT_LOCATION, DEFAULT_EVENT_VENUE } from '@/lib/city-code';
 
 function isUnauthorizedError(error: unknown): boolean {
   const e = error as { response?: { status?: number } };
@@ -418,7 +419,7 @@ export default function EventsPage() {
     setLssGenerating(true);
     try {
       const year = new Date().getFullYear().toString();
-      const res = await eventsService.ensureLssShepherdingTrack({ year, location: 'BLD Covenant Community Center', venue: 'Main Hall' });
+      const res = await eventsService.ensureLssShepherdingTrack({ year, location: DEFAULT_EVENT_LOCATION, venue: `${DEFAULT_EVENT_VENUE}, Main Hall` });
       if (res?.success && res.data) {
         toast.success(`LSS Shepherding track created: ${res.data.eventsCreated} events`);
         await loadEvents();

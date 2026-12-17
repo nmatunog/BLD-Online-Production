@@ -30,6 +30,7 @@ import { Public } from '../auth/decorators/public.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ApiResponse as ApiResponseDto } from '../common/interfaces/api-response.interface';
 import { UserRole } from '@prisma/client';
+import { DEFAULT_EVENT_LOCATION, DEFAULT_EVENT_MAIN_HALL_VENUE } from '../common/utils/city-code.util';
 
 @ApiTags('Events')
 @Controller('events')
@@ -232,8 +233,8 @@ export class EventsController {
     const result = await this.eventsService.ensureLssShepherdingTrack(
       lssWeekendDate,
       year,
-      ensureLssDto.location || 'BLD Covenant Community Center',
-      ensureLssDto.venue || 'Main Hall',
+      ensureLssDto.location || DEFAULT_EVENT_LOCATION,
+      ensureLssDto.venue || DEFAULT_EVENT_MAIN_HALL_VENUE,
       user.id,
     );
 

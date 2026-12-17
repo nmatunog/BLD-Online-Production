@@ -54,6 +54,11 @@ export const EVENT_LOCATION_OPTIONS: ReadonlyArray<{ label: string; code: KnownC
   { label: 'Barili', code: 'BAR' },
 ];
 
+/** Defaults for events the app creates itself: Location is the area, Venue is the place. */
+export const DEFAULT_EVENT_LOCATION = 'Cebu';
+export const DEFAULT_EVENT_VENUE = 'BLD Covenant Community Center';
+export const DEFAULT_EVENT_MAIN_HALL_VENUE = 'BLD Covenant Community Center, Main Hall';
+
 const LEGACY_SUBSTRING_CEBU_ALIASES = ['talisay', 'don bosco', 'holy family', 'schoenstatt'];
 
 /** Lowercase, punctuation → space, collapse spaces, drop a trailing " city". */
