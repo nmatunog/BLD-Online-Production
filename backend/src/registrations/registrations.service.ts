@@ -21,6 +21,7 @@ import {
   PaymentStatus,
   UserRole,
   EventCandidateStatus,
+  EventStatus,
 } from '@prisma/client';
 import { normalizePhoneNumber } from '../common/utils/phone.util';
 import {
@@ -368,14 +369,8 @@ export class RegistrationsService {
               data: { memberId: member.id },
             });
 
-            // TODO: Send email/SMS with temporary password and instructions to reset
-            // For now, store temp password in notes (not secure, but functional)
-            await tx.eventRegistration.update({
-              where: { id: registration.id },
-              data: {
-                notes: `${registration.notes || ''}\n[TEMP PASSWORD: ${tempPassword} - User should reset password on first login]`.trim(),
-              },
-            });
+            // TODO: Send email/SMS with temporary password and instructions to reset.
+            // Do not store the temp password in registration notes.
           });
         }
       } catch (error) {
@@ -1821,6 +1816,10 @@ export class RegistrationsService {
   ) {
     const event = await this.prisma.event.findUnique({ where: { id: eventId } });
     if (!event) throw new NotFoundException(`Event with ID "${eventId}" not found`);
+
+    if (event.status === EventStatus.CANCELLED) {
+      throw new BadRequestException('This event has been cancelled.');
+    }
 
     await assertEventStaffAccessByEventId(this.prisma, createdByUserId, eventId);
 

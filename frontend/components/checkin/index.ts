@@ -14,4 +14,5 @@ export { CheckInResultOverlay, type CheckInResultOverlayProps } from './CheckInR
 export { StaffSearchBox, type StaffSearchBoxProps } from './StaffSearchBox';
 export { StaffMemberResultCard, type StaffMemberResultCardProps, type StaffMemberResult } from './StaffMemberResultCard';
 export { EventPickerBar, type EventPickerBarProps, type EventPickerItem } from './EventPickerBar';
+export { SessionPicker, type SessionPickerProps } from './SessionPicker';
 export { MemberIdQrPanel, type MemberIdQrPanelProps } from './MemberIdQrPanel';

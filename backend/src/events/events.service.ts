@@ -24,6 +24,7 @@ import {
   isHolyMassTuesday,
 } from '../common/utils/manila-date.helper';
 import { inferSeriesCode } from '../common/utils/event-series-code.helper';
+import { coordinatorCanMutateEvent } from '../common/utils/event-ministry-scope.util';
 import {
   DEFAULT_EVENT_LOCATION,
   DEFAULT_EVENT_MAIN_HALL_VENUE,
@@ -654,7 +655,33 @@ export class EventsService implements OnModuleInit {
       where.status = status;
     }
 
-    if (eventType) {
+    if (eventType === 'RECURRING') {
+      const andClauses: Prisma.EventWhereInput[] = Array.isArray(where.AND)
+        ? [...where.AND]
+        : where.AND
+          ? [where.AND]
+          : [];
+      andClauses.push({
+        OR: [
+          { isRecurring: true },
+          { eventKind: EventKind.OCCURRENCE },
+          { recurrenceTemplateId: { not: null } },
+        ],
+      });
+      where.AND = andClauses;
+    } else if (eventType === 'NON_RECURRING') {
+      const andClauses: Prisma.EventWhereInput[] = Array.isArray(where.AND)
+        ? [...where.AND]
+        : where.AND
+          ? [where.AND]
+          : [];
+      andClauses.push({
+        isRecurring: false,
+        recurrenceTemplateId: null,
+        OR: [{ eventKind: null }, { eventKind: { not: EventKind.OCCURRENCE } }],
+      });
+      where.AND = andClauses;
+    } else if (eventType) {
       where.eventType = eventType;
     }
 
@@ -824,6 +851,8 @@ export class EventsService implements OnModuleInit {
     userMinistry?: string,
   ) {
     const existingEvent = await this.findOne(id);
+
+    this.assertCoordinatorCanMutateEvent(existingEvent, userRole, userMinistry);
 
     // BLD Event Standards v1 - Phase 5: Require overwriteScope for series-backed occurrences
     if (existingEvent.recurrenceTemplateId && !updateEventDto.overwriteScope) {
@@ -2205,11 +2234,28 @@ export class EventsService implements OnModuleInit {
     return assignments;
   }
 
+  private assertCoordinatorCanMutateEvent(
+    event: { ministry?: string | null },
+    userRole?: string,
+    userMinistry?: string | null,
+  ) {
+    const result = coordinatorCanMutateEvent(userRole, userMinistry, event.ministry);
+    if (!result.allowed) {
+      throw new ForbiddenException(result.reason);
+    }
+  }
+
   /**
    * Cancel an event
    */
-  async cancel(id: string, cancelEventDto: CancelEventDto) {
+  async cancel(
+    id: string,
+    cancelEventDto: CancelEventDto,
+    user?: { role: string; ministry?: string | null },
+  ) {
     const event = await this.findOne(id);
+
+    this.assertCoordinatorCanMutateEvent(event, user?.role, user?.ministry);
 
     if (event.status === 'CANCELLED') {
       throw new BadRequestException('Event is already cancelled');

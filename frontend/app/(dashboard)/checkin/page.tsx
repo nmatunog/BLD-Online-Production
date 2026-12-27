@@ -18,6 +18,20 @@ import {
   splitNameQuery,
   type CheckInResultState,
 } from '@/lib/checkin-ux';
+import {
+  checkInMethodForSource,
+  checkedInKey,
+  duplicateSlotConfirmMessage,
+  isAlreadyCheckedInLocal,
+  resolveCheckInEventId,
+  type CheckInMethodValue,
+} from '@/lib/checkin-flow';
+import {
+  defaultSessionSlot,
+  getCheckInSessionSlotsForEvent,
+  isMultiDayEvent,
+  sessionLabelForSlot,
+} from '@/lib/event-checkin-session-slots';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import DashboardHeader from '@/components/layout/DashboardHeader';
@@ -39,6 +53,7 @@ import {
   StaffSearchBox,
   StaffMemberResultCard,
   EventPickerBar,
+  SessionPicker,
   type CheckIn,
   type StaffMemberResult,
 } from '@/components/checkin';
@@ -65,6 +80,7 @@ function CheckInContent() {
   const [showScanner, setShowScanner] = useState(false);
   const [checkInResult, setCheckInResult] = useState<CheckInResultState | null>(null);
   const [checkingCommunityId, setCheckingCommunityId] = useState<string | null>(null);
+  const [selectedSessionSlot, setSelectedSessionSlot] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -169,13 +185,36 @@ function CheckInContent() {
       const result = await attendanceService.getByEvent(selectedEvent);
       if (result.success && result.data) {
         const checkIns = Array.isArray(result.data) ? result.data : [];
-        setRecentCheckIns(checkIns.slice(0, 10));
-        setCheckedInIds(new Set(checkIns.map((row) => row.member.communityId.toUpperCase())));
+        const event = events.find((e) => e.id === selectedEvent);
+        const slots = event ? getCheckInSessionSlotsForEvent(event) : [];
+        const multiDay = event ? isMultiDayEvent(event) : false;
+        setRecentCheckIns(
+          checkIns.slice(0, 10).map((row) => ({
+            ...row,
+            sessionLabel: multiDay ? sessionLabelForSlot(slots, row.sessionSlot) : null,
+          })),
+        );
+        setCheckedInIds(
+          new Set(
+            checkIns.map((row) =>
+              checkedInKey(row.member.communityId, row.sessionSlot || ''),
+            ),
+          ),
+        );
       }
     } catch (error) {
       console.error('Error loading recent check-ins:', error);
     }
   };
+
+  useEffect(() => {
+    const event = events.find((e) => e.id === selectedEvent);
+    if (!event || !isMultiDayEvent(event)) {
+      setSelectedSessionSlot('');
+      return;
+    }
+    setSelectedSessionSlot(defaultSessionSlot(getCheckInSessionSlotsForEvent(event)));
+  }, [selectedEvent, events]);
 
   useEffect(() => {
     if (selectedEvent) {
@@ -225,8 +264,12 @@ function CheckInContent() {
     window.setTimeout(() => searchInputRef.current?.focus(), 50);
   }, []);
 
-  const performCheckIn = async (communityId: string) => {
-    if (!selectedEvent) {
+  const performCheckIn = async (
+    communityId: string,
+    options?: { eventIdOverride?: string; method?: CheckInMethodValue },
+  ) => {
+    const eventId = resolveCheckInEventId(selectedEvent, options?.eventIdOverride);
+    if (!eventId) {
       setCheckInResult(resultFromCheckInError('Please select an event first'));
       return;
     }
@@ -236,8 +279,10 @@ function CheckInContent() {
       return;
     }
 
+    const method = options?.method ?? checkInMethodForSource('scan');
+    const sessionSlot = selectedSessionSlot || undefined;
     const normalizedCommunityId = communityId.trim().toUpperCase();
-    if (checkedInIds.has(normalizedCommunityId)) {
+    if (isAlreadyCheckedInLocal(checkedInIds, normalizedCommunityId, selectedSessionSlot || '')) {
       const existing = searchResults.find(
         (row) => row.communityId.toUpperCase() === normalizedCommunityId,
       );
@@ -257,8 +302,9 @@ function CheckInContent() {
     try {
       const result = await attendanceService.checkIn({
         communityId: normalizedCommunityId,
-        eventId: selectedEvent,
-        method: 'QR_CODE',
+        eventId,
+        method,
+        sessionSlot,
       });
 
       if (result.success && result.data) {
@@ -270,8 +316,12 @@ function CheckInContent() {
           communityId: member.communityId,
           message: 'Checked in',
         });
-        loadRecentCheckIns();
-        loadStats();
+        if (options?.eventIdOverride) {
+          setSelectedEvent(options.eventIdOverride);
+        } else {
+          loadRecentCheckIns();
+          loadStats();
+        }
       }
     } catch (error: unknown) {
       const err = error as { response?: { data?: { code?: string; canonicalEvent?: Event; message?: string | string[] } } };
@@ -280,12 +330,12 @@ function CheckInContent() {
       const canonical = conflictPayload?.canonicalEvent;
 
       if (conflictCode === 'DUPLICATE_EVENT_CANONICAL' && canonical?.id) {
-        const proceed = window.confirm(
-          `This is a duplicate event slot. Check in to canonical event instead?\n\n${canonical.title}`
-        );
+        const proceed = window.confirm(duplicateSlotConfirmMessage(canonical.title));
         if (proceed) {
-          setSelectedEvent(canonical.id);
-          await performCheckIn(normalizedCommunityId);
+          await performCheckIn(normalizedCommunityId, {
+            eventIdOverride: canonical.id,
+            method,
+          });
           return;
         }
       }
@@ -504,6 +554,15 @@ function CheckInContent() {
             loading={loading && events.length === 0}
           />
 
+          {selectedEventData && isMultiDayEvent(selectedEventData) && (
+            <SessionPicker
+              sessions={getCheckInSessionSlotsForEvent(selectedEventData)}
+              value={selectedSessionSlot}
+              onChange={setSelectedSessionSlot}
+              disabled={loading}
+            />
+          )}
+
           {selectedEvent && (
             <>
               <StaffSearchBox
@@ -546,9 +605,15 @@ function CheckInContent() {
                     <li key={member.id}>
                       <StaffMemberResultCard
                         member={member}
-                        alreadyCheckedIn={checkedInIds.has(member.communityId.toUpperCase())}
+                        alreadyCheckedIn={isAlreadyCheckedInLocal(
+                          checkedInIds,
+                          member.communityId,
+                          selectedSessionSlot || '',
+                        )}
                         checkingIn={checkingCommunityId === member.communityId.toUpperCase()}
-                        onCheckIn={performCheckIn}
+                        onCheckIn={(id) =>
+                          performCheckIn(id, { method: checkInMethodForSource('search') })
+                        }
                       />
                     </li>
                   ))}
@@ -595,7 +660,9 @@ function CheckInContent() {
                 )}
 
                 <ManualCheckInCard
-                  onCheckIn={performCheckIn}
+                  onCheckIn={(id) =>
+                    performCheckIn(id, { method: checkInMethodForSource('manual-card') })
+                  }
                   onSearch={handleSearchMembers}
                   loading={loading}
                 />

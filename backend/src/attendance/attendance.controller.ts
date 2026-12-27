@@ -10,8 +10,10 @@ import {
   HttpCode,
   HttpStatus,
   ForbiddenException,
+  Req,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import type { Request } from 'express';
 import { AttendanceService } from './attendance.service';
 import { CreateAttendanceDto } from './dto/create-attendance.dto';
 import { AttendanceQueryDto } from './dto/attendance-query.dto';
@@ -24,6 +26,16 @@ import { Public } from '../auth/decorators/public.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ApiResponse as ApiResponseDto } from '../common/interfaces/api-response.interface';
 import { UserRole } from '@prisma/client';
+import { clientIp } from '../common/utils/client-ip.util';
+
+const EVENT_ATTENDANCE_READ_ROLES = [
+  UserRole.SUPER_USER,
+  UserRole.ADMINISTRATOR,
+  UserRole.DCS,
+  UserRole.MINISTRY_COORDINATOR,
+  UserRole.CLASS_SHEPHERD,
+  UserRole.MEMBER,
+] as const;
 
 @ApiTags('Attendance')
 @Controller('attendance')
@@ -71,6 +83,8 @@ export class AttendanceController {
       checkInQrDto.eventId,
       user.id,
       user.role,
+      checkInQrDto.method,
+      checkInQrDto.sessionSlot,
     );
     return {
       success: true,
@@ -102,15 +116,14 @@ export class AttendanceController {
 
   @Get('event/:eventId')
   @UseGuards(RolesGuard)
-  @Roles(
-    UserRole.SUPER_USER,
-    UserRole.ADMINISTRATOR,
-    UserRole.DCS,
-    UserRole.MINISTRY_COORDINATOR,
-  )
+  @Roles(...EVENT_ATTENDANCE_READ_ROLES)
   @ApiOperation({ summary: 'Get attendance records for a specific event' })
   @ApiResponse({ status: 200, description: 'Attendance records retrieved successfully' })
-  async findByEvent(@Param('eventId') eventId: string): Promise<ApiResponseDto<unknown>> {
+  async findByEvent(
+    @Param('eventId') eventId: string,
+    @CurrentUser() user: { id: string; role: UserRole },
+  ): Promise<ApiResponseDto<unknown>> {
+    await this.attendanceService.assertCanReadEventAttendance(eventId, user.id);
     const attendances = await this.attendanceService.findByEvent(eventId);
     return {
       success: true,
@@ -173,10 +186,15 @@ export class AttendanceController {
   }
 
   @Get('event/:eventId/stats')
+  @UseGuards(RolesGuard)
+  @Roles(...EVENT_ATTENDANCE_READ_ROLES)
   @ApiOperation({ summary: 'Get attendance statistics for an event' })
   @ApiResponse({ status: 200, description: 'Statistics retrieved successfully' })
-  async getEventStats(@Param('eventId') eventId: string): Promise<ApiResponseDto<unknown>> {
-    const stats = await this.attendanceService.getEventStats(eventId);
+  async getEventStats(
+    @Param('eventId') eventId: string,
+    @CurrentUser() user: { id: string; role: UserRole },
+  ): Promise<ApiResponseDto<unknown>> {
+    const stats = await this.attendanceService.getEventStats(eventId, user.id);
     return {
       success: true,
       data: stats,
@@ -217,12 +235,19 @@ export class AttendanceController {
   @ApiResponse({ status: 400, description: 'Invalid request' })
   @ApiResponse({ status: 404, description: 'Member or event not found' })
   @ApiResponse({ status: 409, description: 'Already checked in' })
+  @ApiResponse({ status: 429, description: 'Too many check-in attempts' })
   async publicCheckIn(
     @Body() publicCheckInDto: PublicCheckInDto,
+    @Req() req: Request,
   ): Promise<ApiResponseDto<unknown>> {
     const attendance = await this.attendanceService.publicCheckIn(
       publicCheckInDto.communityId,
       publicCheckInDto.eventId,
+      {
+        method: publicCheckInDto.method,
+        sessionSlot: publicCheckInDto.sessionSlot,
+        ip: clientIp(req),
+      },
     );
     return {
       success: true,

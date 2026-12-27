@@ -19,6 +19,8 @@ export interface CheckIn {
   };
   checkInTime: string;
   method: 'QR_CODE' | 'MANUAL';
+  sessionSlot?: string;
+  sessionLabel?: string | null;
 }
 
 export interface RecentCheckInsProps {
@@ -130,6 +132,11 @@ export function RecentCheckIns({
                       <span className="text-[1.125rem] font-medium text-gray-800">
                         {formatCheckInTime(checkIn.checkInTime)}
                       </span>
+                      {checkIn.sessionLabel ? (
+                        <span className="text-[1.125rem] font-semibold text-gray-900 bg-amber-50 border border-amber-200 px-2 py-1 rounded">
+                          {checkIn.sessionLabel}
+                        </span>
+                      ) : null}
                     </div>
                   </div>
                   <div className="flex items-center gap-3 ml-4">

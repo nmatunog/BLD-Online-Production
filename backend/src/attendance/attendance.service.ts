@@ -4,6 +4,8 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
 } from '@nestjs/common';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { CreateAttendanceDto } from './dto/create-attendance.dto';
@@ -11,15 +13,39 @@ import { AttendanceQueryDto } from './dto/attendance-query.dto';
 import { MemberLookupService } from '../common/services/member-lookup.service';
 import { CheckInMethod, EventStatus, UserRole } from '@prisma/client';
 import { Prisma } from '@prisma/client';
-import { getCheckInSessionSlotsForEvent } from '../common/utils/event-checkin-session-slots.util';
+import {
+  getAllowedSessionSlotSet,
+  getCheckInSessionSlotsForEvent,
+  isValidSessionSlotFormat,
+} from '../common/utils/event-checkin-session-slots.util';
 import { getEventStaffAccess } from '../common/utils/event-staff-access.util';
+import { createIpRateLimiter } from '../common/utils/ip-rate-limiter';
+import { toPublicCheckInView, type PublicCheckInView } from './public-check-in.util';
+
+/** Public check-in: 30 attempts per 60s per IP. In-memory, per process/instance. */
+const PUBLIC_CHECK_IN_MAX_PER_WINDOW = 30;
+const PUBLIC_CHECK_IN_WINDOW_MS = 60_000;
 
 @Injectable()
 export class AttendanceService {
+  private readonly publicCheckInLimiter = createIpRateLimiter({
+    maxPerWindow: PUBLIC_CHECK_IN_MAX_PER_WINDOW,
+    windowMs: PUBLIC_CHECK_IN_WINDOW_MS,
+  });
+
   constructor(
     private prisma: PrismaService,
     private memberLookup: MemberLookupService,
   ) {}
+
+  /** Test helper: reset the public check-in IP limiter. */
+  resetPublicCheckInLimiter(): void {
+    this.publicCheckInLimiter.reset();
+  }
+
+  isPublicCheckInRateLimited(ip: string, now = Date.now()): boolean {
+    return this.publicCheckInLimiter.isLimited(ip, now);
+  }
 
   async checkIn(
     createAttendanceDto: CreateAttendanceDto,
@@ -46,6 +72,25 @@ export class AttendanceService {
 
     if (!event) {
       throw new NotFoundException('Event not found');
+    }
+
+    if (event.status === EventStatus.CANCELLED) {
+      throw new BadRequestException('This event has been cancelled.');
+    }
+
+    const sessionSlot = (createAttendanceDto.sessionSlot ?? '').trim();
+    if (sessionSlot) {
+      if (!isValidSessionSlotFormat(sessionSlot)) {
+        throw new BadRequestException(
+          'sessionSlot must be a Manila date plus AM or PM, e.g. 2026-05-09_AM or 2026-05-09_PM.',
+        );
+      }
+      const allowedSlots = getAllowedSessionSlotSet(event);
+      if (!allowedSlots.has(sessionSlot)) {
+        throw new BadRequestException(
+          `Invalid sessionSlot for this event. Allowed values: ${[...allowedSlots].sort().join(', ')}`,
+        );
+      }
     }
 
     const canonicalEvent = await this.findCanonicalDuplicateEvent(event.id);
@@ -165,7 +210,6 @@ export class AttendanceService {
     }
 
     // Check if already checked in (same member + event + session slot)
-    const sessionSlot = (createAttendanceDto.sessionSlot ?? '').trim();
     const existingAttendance = await this.prisma.attendance.findFirst({
       where: {
         memberId: createAttendanceDto.memberId,
@@ -220,35 +264,44 @@ export class AttendanceService {
     eventId: string,
     userId: string,
     userRole: UserRole,
+    method?: CheckInMethod,
+    sessionSlot?: string,
   ) {
-    // Lookup member by Community ID
     const member = await this.memberLookup.findByCommunityId(communityId);
 
-    // Create attendance DTO
     const createDto: CreateAttendanceDto = {
       memberId: member.id,
       eventId,
-      method: CheckInMethod.QR_CODE,
+      method: method ?? CheckInMethod.QR_CODE,
+      ...(sessionSlot !== undefined ? { sessionSlot } : {}),
     };
 
     return this.checkIn(createDto, userId, userRole);
   }
 
-  async publicCheckIn(communityId: string, eventId: string) {
-    // Lookup member by Community ID
+  async publicCheckIn(
+    communityId: string,
+    eventId: string,
+    options?: { method?: CheckInMethod; sessionSlot?: string; ip?: string },
+  ): Promise<PublicCheckInView> {
+    if (this.isPublicCheckInRateLimited(options?.ip || 'unknown')) {
+      throw new HttpException(
+        'Too many check-in attempts. Please wait a minute and try again.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
     const member = await this.memberLookup.findByCommunityId(communityId);
 
-    // Create attendance DTO
     const createDto: CreateAttendanceDto = {
       memberId: member.id,
       eventId,
-      method: CheckInMethod.QR_CODE,
+      method: options?.method ?? CheckInMethod.QR_CODE,
+      ...(options?.sessionSlot !== undefined ? { sessionSlot: options.sessionSlot } : {}),
     };
 
-    // For public check-in, we use the member's userId and MEMBER role
-    // This allows the member to check themselves in without being logged in
-    // The checkIn method will validate that the userId matches the member's userId
-    return this.checkIn(createDto, member.userId, UserRole.MEMBER);
+    const attendance = await this.checkIn(createDto, member.userId, UserRole.MEMBER);
+    return toPublicCheckInView(attendance);
   }
 
   async findAll(query: AttendanceQueryDto) {
@@ -349,6 +402,29 @@ export class AttendanceService {
     };
   }
 
+  async assertCanReadEventAttendance(eventId: string, userId: string) {
+    const event = await this.prisma.event.findUnique({
+      where: { id: eventId },
+      select: { id: true, ministry: true },
+    });
+
+    if (!event) {
+      throw new NotFoundException('Event not found');
+    }
+
+    const staffAccess = await getEventStaffAccess(this.prisma, userId, {
+      id: event.id,
+      ministry: event.ministry,
+    });
+    if (!staffAccess.allowed) {
+      throw new ForbiddenException(
+        staffAccess.reason || 'You do not have permission to view check-ins for this event',
+      );
+    }
+
+    return event;
+  }
+
   async findByEvent(eventId: string) {
     const event = await this.prisma.event.findUnique({
       where: { id: eventId },
@@ -447,6 +523,9 @@ export class AttendanceService {
             user: true,
           },
         },
+        event: {
+          select: { id: true, ministry: true },
+        },
       },
     });
 
@@ -454,11 +533,26 @@ export class AttendanceService {
       throw new NotFoundException('Attendance record not found');
     }
 
-    // Members can only remove their own check-ins
-    if (userRole === UserRole.MEMBER) {
-      const member = await this.getMemberByUserId(userId);
-      if (attendance.memberId !== member.id) {
-        throw new ForbiddenException('You can only remove your own check-ins');
+    const privileged =
+      userRole === UserRole.SUPER_USER ||
+      userRole === UserRole.ADMINISTRATOR ||
+      userRole === UserRole.DCS;
+
+    if (!privileged) {
+      const staffAccess = await getEventStaffAccess(this.prisma, userId, {
+        id: attendance.event.id,
+        ministry: attendance.event.ministry,
+      });
+
+      if (staffAccess.allowed) {
+        // CLASS_SHEPHERD, MINISTRY_COORDINATOR, or ministry-member staff for this event
+      } else if (userRole === UserRole.MEMBER) {
+        const member = await this.getMemberByUserId(userId);
+        if (attendance.memberId !== member.id) {
+          throw new ForbiddenException('You can only remove your own check-ins');
+        }
+      } else {
+        throw new ForbiddenException('You do not have permission to remove this check-in');
       }
     }
 
@@ -469,7 +563,11 @@ export class AttendanceService {
     return attendance;
   }
 
-  async getEventStats(eventId: string) {
+  async getEventStats(eventId: string, userId?: string) {
+    if (userId) {
+      await this.assertCanReadEventAttendance(eventId, userId);
+    }
+
     const event = await this.prisma.event.findUnique({
       where: { id: eventId },
     });

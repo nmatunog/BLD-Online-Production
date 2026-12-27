@@ -15,6 +15,7 @@ export interface Attendance {
   eventId: string;
   checkInTime: string;
   method: 'QR_CODE' | 'MANUAL';
+  sessionSlot?: string;
   member: {
     id: string;
     firstName: string;
@@ -104,6 +105,10 @@ class AttendanceService {
         {
           communityId: data.communityId,
           eventId: data.eventId,
+          method: data.method || 'QR_CODE',
+          ...(data.sessionSlot !== undefined && data.sessionSlot !== ''
+            ? { sessionSlot: data.sessionSlot }
+            : {}),
         },
       );
       return ensureBody(response);
