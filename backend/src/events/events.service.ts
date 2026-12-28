@@ -854,6 +854,18 @@ export class EventsService implements OnModuleInit {
 
     this.assertCoordinatorCanMutateEvent(existingEvent, userRole, userMinistry);
 
+    // Empty / null ministry clears to general. Non-empty must be a known ministry.
+    if (updateEventDto.ministry !== undefined && updateEventDto.ministry?.trim()) {
+      const allMinistries = Object.values(MINISTRIES_BY_APOSTOLATE).flat();
+      if (!allMinistries.some((m) => m === updateEventDto.ministry?.trim())) {
+        throw new BadRequestException('Ministry must be one of the known ministries');
+      }
+    }
+    const ministryUpdate =
+      updateEventDto.ministry !== undefined
+        ? { ministry: updateEventDto.ministry?.trim() || null }
+        : null;
+
     // BLD Event Standards v1 - Phase 5: Require overwriteScope for series-backed occurrences
     if (existingEvent.recurrenceTemplateId && !updateEventDto.overwriteScope) {
       throw new BadRequestException(
@@ -922,6 +934,9 @@ export class EventsService implements OnModuleInit {
       if (updateEventDto.recurrenceDays !== undefined) {
         updatedFields.recurrenceDays = updateEventDto.recurrenceDays;
       }
+      if (ministryUpdate) {
+        updatedFields.ministry = ministryUpdate.ministry;
+      }
       
       // Update series template
       await this.prisma.event.update({
@@ -974,6 +989,9 @@ export class EventsService implements OnModuleInit {
         }
         if (updateEventDto.location !== undefined) {
           occUpdateData.location = updateEventDto.location;
+        }
+        if (ministryUpdate) {
+          occUpdateData.ministry = ministryUpdate.ministry;
         }
 
         await this.prisma.event.update({
@@ -1097,14 +1115,6 @@ export class EventsService implements OnModuleInit {
       }
     }
 
-    // Validate ministry if provided
-    if (updateEventDto.ministry !== undefined && updateEventDto.ministry?.trim()) {
-      const allMinistries = Object.values(MINISTRIES_BY_APOSTOLATE).flat();
-      if (!allMinistries.some((m) => m === updateEventDto.ministry?.trim())) {
-        throw new BadRequestException('Ministry must be one of the known ministries');
-      }
-    }
-
     const previousSnapshot = eventToSnapshot(existingEvent as Parameters<typeof eventToSnapshot>[0]);
     const changedFields: Record<string, { old: unknown; new: unknown }> = {};
     const fieldMap: Array<[keyof UpdateEventScopeDto, string]> = [
@@ -1163,7 +1173,7 @@ export class EventsService implements OnModuleInit {
         ...(updateEventDto.monthlyDayOfMonth !== undefined && { monthlyDayOfMonth: updateEventDto.monthlyDayOfMonth || null }),
         ...(updateEventDto.monthlyWeekOfMonth !== undefined && { monthlyWeekOfMonth: updateEventDto.monthlyWeekOfMonth || null }),
         ...(updateEventDto.monthlyDayOfWeek !== undefined && { monthlyDayOfWeek: updateEventDto.monthlyDayOfWeek || null }),
-        ...(updateEventDto.ministry !== undefined && { ministry: updateEventDto.ministry?.trim() || null }),
+        ...(ministryUpdate ?? {}),
         ...(updateEventDto.seriesCode
           ? { seriesCode: updateEventDto.seriesCode }
           : updateEventDto.title || updateEventDto.category || updateEventDto.eventType

@@ -23,7 +23,12 @@ vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-import EventEditForm, { canEditEvent, toManilaDateInput } from './EventEditForm';
+import EventEditForm, {
+  canEditEvent,
+  ministrySelectToApiValue,
+  GENERAL_MINISTRY,
+  toManilaDateInput,
+} from './EventEditForm';
 
 function sampleEvent(overrides: Partial<Event> = {}): Event {
   return {
@@ -61,16 +66,30 @@ function sampleEvent(overrides: Partial<Event> = {}): Event {
 }
 
 describe('canEditEvent', () => {
-  it('allows admins and matching ministry users', () => {
+  it('allows only the four event-write roles', () => {
     expect(canEditEvent('SUPER_USER', null, 'Youth Ministry')).toBe(true);
-    expect(canEditEvent('MEMBER', 'Youth Ministry', 'Youth Ministry')).toBe(true);
-    expect(canEditEvent('MEMBER', 'Singles Ministry', 'Youth Ministry')).toBe(false);
+    expect(canEditEvent('ADMINISTRATOR', null, null)).toBe(true);
+    expect(canEditEvent('DCS', 'Youth Ministry', 'Singles Ministry')).toBe(true);
+    expect(canEditEvent('MINISTRY_COORDINATOR', 'Youth Ministry', 'Youth Ministry')).toBe(true);
+  });
+
+  it('hides the form from members and shepherds even when ministry matches', () => {
+    expect(canEditEvent('MEMBER', 'Youth Ministry', 'Youth Ministry')).toBe(false);
+    expect(canEditEvent('CLASS_SHEPHERD', 'Youth Ministry', 'Youth Ministry')).toBe(false);
   });
 
   it('blocks a ministry coordinator from another ministry or a general event', () => {
     expect(canEditEvent('MINISTRY_COORDINATOR', 'Youth Ministry', 'Youth Ministry')).toBe(true);
     expect(canEditEvent('MINISTRY_COORDINATOR', 'Youth Ministry', 'Singles Ministry')).toBe(false);
     expect(canEditEvent('MINISTRY_COORDINATOR', 'Youth Ministry', null)).toBe(false);
+  });
+});
+
+describe('ministrySelectToApiValue', () => {
+  it('sends null for General so JSON does not omit the field', () => {
+    expect(ministrySelectToApiValue(GENERAL_MINISTRY)).toBeNull();
+    expect(ministrySelectToApiValue('')).toBeNull();
+    expect(ministrySelectToApiValue('Youth Ministry')).toBe('Youth Ministry');
   });
 });
 
@@ -89,7 +108,16 @@ describe('EventEditForm', () => {
     const payload = update.mock.calls[0][1];
     expect(payload.title).toBe('ME 18 Weekend');
     expect(payload.overwriteScope).toBeUndefined();
+    expect(payload.ministry).toBeNull();
+    expect(Object.prototype.hasOwnProperty.call(payload, 'ministry')).toBe(true);
     expect(push).toHaveBeenCalledWith('/events/evt-1');
+  });
+
+  it('keeps a specific ministry when that option is selected', async () => {
+    render(<EventEditForm event={sampleEvent({ ministry: 'Youth Ministry' })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    expect(update.mock.calls[0][1].ministry).toBe('Youth Ministry');
   });
 
   it('sends overwriteScope for a series occurrence', async () => {

@@ -1,6 +1,7 @@
 import { ForbiddenException } from '@nestjs/common';
 import { EventKind, EventStatus, UserRole } from '@prisma/client';
 import { EventsService } from './events.service';
+import { OverwriteScope } from './dto/update-event-scope.dto';
 
 describe('EventsService Phase 1', () => {
   const prisma = {
@@ -173,6 +174,96 @@ describe('EventsService Phase 1', () => {
         ),
       ).rejects.toThrow(ForbiddenException);
       expect(prisma.event.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('clear ministry to general', () => {
+    const startDate = new Date('2026-06-02T00:00:00.000Z');
+    const endDate = new Date('2026-06-02T02:00:00.000Z');
+    const youthNight = {
+      id: 'evt-1',
+      title: 'Youth Night',
+      eventType: 'WSC',
+      category: 'Word Sharing Circle',
+      ministry: 'Youth Ministry',
+      status: EventStatus.UPCOMING,
+      recurrenceTemplateId: null,
+      startDate,
+      endDate,
+      startTime: '19:00',
+      endTime: '21:00',
+      location: 'Cebu',
+      venue: 'Main Hall',
+      hasRegistration: false,
+      _count: { attendances: 0, registrations: 0 },
+      classShepherds: [],
+    };
+
+    function updateData() {
+      const call = prisma.event.update.mock.calls.find(
+        (c: [{ where: { id: string } }]) => c[0]?.where?.id === 'evt-1',
+      );
+      return call?.[0]?.data;
+    }
+
+    it('clears ministry to null on a one-off when admin sends null', async () => {
+      prisma.event.findUnique.mockResolvedValue(youthNight);
+      prisma.event.update.mockResolvedValue({ ...youthNight, ministry: null });
+      await service.update('evt-1', { ministry: null } as never, undefined, UserRole.ADMINISTRATOR);
+      expect(updateData()).toEqual(expect.objectContaining({ ministry: null }));
+    });
+
+    it('clears ministry to null on a one-off when admin sends an empty string', async () => {
+      prisma.event.findUnique.mockResolvedValue(youthNight);
+      prisma.event.update.mockResolvedValue({ ...youthNight, ministry: null });
+      await service.update('evt-1', { ministry: '' } as never, undefined, UserRole.SUPER_USER);
+      expect(updateData()).toEqual(expect.objectContaining({ ministry: null }));
+    });
+
+    it('clears ministry to null on a single-occurrence update', async () => {
+      const occurrence = { ...youthNight, recurrenceTemplateId: 'series-1' };
+      prisma.event.findUnique.mockResolvedValue(occurrence);
+      prisma.event.update.mockResolvedValue({ ...occurrence, ministry: null });
+      await service.update(
+        'evt-1',
+        { ministry: null, overwriteScope: OverwriteScope.OCCURRENCE } as never,
+        undefined,
+        UserRole.ADMINISTRATOR,
+      );
+      expect(updateData()).toEqual(expect.objectContaining({ ministry: null }));
+    });
+
+    it('clears ministry to null on SERIES_FUTURE for the template and future occurrences', async () => {
+      const occurrence = { ...youthNight, recurrenceTemplateId: 'series-1' };
+      const template = { ...youthNight, id: 'series-1', recurrenceTemplateId: null };
+      prisma.event.findUnique.mockImplementation(async ({ where: { id } }: { where: { id: string } }) =>
+        id === 'series-1' ? template : occurrence,
+      );
+      prisma.event.findMany.mockImplementation(async (args: { where?: { status?: unknown; recurrenceTemplateId?: string } }) => {
+        if (args?.where?.status) return [];
+        return [{ ...occurrence, id: 'occ-future' }];
+      });
+      prisma.event.update.mockResolvedValue({ ...occurrence, ministry: null });
+
+      await service.update(
+        'evt-1',
+        { ministry: null, overwriteScope: OverwriteScope.SERIES_FUTURE } as never,
+        undefined,
+        UserRole.ADMINISTRATOR,
+      );
+
+      const idsAndMinistry = prisma.event.update.mock.calls.map(
+        (c: [{ where: { id: string }; data: { ministry?: string | null } }]) => ({
+          id: c[0].where.id,
+          ministry: c[0].data.ministry,
+        }),
+      );
+      expect(idsAndMinistry).toEqual(
+        expect.arrayContaining([
+          { id: 'series-1', ministry: null },
+          { id: 'occ-future', ministry: null },
+        ]),
+      );
     });
   });
 });

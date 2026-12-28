@@ -23,7 +23,9 @@ import { getErrorMessage } from '@/lib/get-error-message';
 import { isEncounterEvent } from '@/lib/event-utils';
 
 const MANILA_TZ = 'Asia/Manila';
-const GENERAL_MINISTRY = '__general__';
+export const GENERAL_MINISTRY = '__general__';
+
+const EVENT_WRITE_ROLES = ['SUPER_USER', 'ADMINISTRATOR', 'DCS', 'MINISTRY_COORDINATOR'] as const;
 
 export function toManilaDateInput(iso: string): string {
   try {
@@ -43,11 +45,16 @@ export function canEditEvent(
   userMinistry: string | null,
   eventMinistry: string | null,
 ): boolean {
-  if (['SUPER_USER', 'ADMINISTRATOR', 'DCS'].includes(userRole)) return true;
-  if (userMinistry && eventMinistry && userMinistry.trim().toLowerCase() === eventMinistry.trim().toLowerCase()) {
-    return true;
-  }
-  return false;
+  if (!EVENT_WRITE_ROLES.includes(userRole as (typeof EVENT_WRITE_ROLES)[number])) return false;
+  if (userRole === 'SUPER_USER' || userRole === 'ADMINISTRATOR' || userRole === 'DCS') return true;
+  if (!userMinistry || !eventMinistry) return false;
+  return userMinistry.trim().toLowerCase() === eventMinistry.trim().toLowerCase();
+}
+
+/** JSON omits `undefined`; send `null` so the API can clear ministry to general. */
+export function ministrySelectToApiValue(selected: string): string | null {
+  if (selected === GENERAL_MINISTRY || !selected.trim()) return null;
+  return selected;
 }
 
 export interface EventEditFormProps {
@@ -97,7 +104,7 @@ export default function EventEditForm({ event, initialScope }: EventEditFormProp
       endTime: endTime || undefined,
       location: location.trim(),
       venue: venue.trim() || undefined,
-      ministry: ministry === GENERAL_MINISTRY ? undefined : ministry,
+      ministry: ministrySelectToApiValue(ministry),
       hasRegistration,
       encounterType: encounterType || undefined,
       classNumber: classNumber ? parseInt(classNumber, 10) : undefined,

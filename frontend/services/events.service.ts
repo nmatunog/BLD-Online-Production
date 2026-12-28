@@ -96,7 +96,7 @@ export interface CreateEventRequest {
   monthlyDayOfWeek?: string;
   encounterType?: string;
   classNumber?: number;
-  ministry?: string;
+  ministry?: string | null;
 }
 
 export interface UpdateEventRequest extends Partial<CreateEventRequest> {
