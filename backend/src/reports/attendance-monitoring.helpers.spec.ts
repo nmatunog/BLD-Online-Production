@@ -11,6 +11,7 @@ import {
   encounterClassLabel,
   eventsInManilaMonth,
   formatMemberReportName,
+  csvCell,
   gridPctCell,
   gridWeekMark,
   isSessionHeld,
@@ -445,6 +446,19 @@ describe('attendance-monitoring helpers', () => {
       expect(gridPctCell(null)).toBe('n/a');
       expect(gridPctCell(0)).toBe('0');
       expect(gridPctCell(67)).toBe('67');
+    });
+
+    it('neutralizes CSV formula prefixes without changing en-dash week ticks', () => {
+      expect(csvCell('=HYPERLINK("http://x","click")')).toBe('"\'=HYPERLINK(""http://x"",""click"")"');
+      expect(csvCell('+63917')).toBe("'+63917");
+      expect(csvCell('-1')).toBe("'-1");
+      expect(csvCell('@SUM(A1)')).toBe("'@SUM(A1)");
+      expect(csvCell('\tcmd')).toBe("'\tcmd");
+      expect(csvCell('\r=cmd')).toBe('"\'\r=cmd"');
+      expect(csvCell(' =1+1')).toBe("' =1+1");
+      expect(csvCell(gridWeekMark('absent'))).toBe('–');
+      expect(csvCell('Santos')).toBe('Santos');
+      expect(csvCell('Dela Cruz, Jr.')).toBe('"Dela Cruz, Jr."');
     });
   });
 });

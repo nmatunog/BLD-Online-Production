@@ -27,6 +27,7 @@ import {
   formatPct,
   isLowPct,
   manilaTodayParts,
+  ministryDropdownOptions,
   periodLabel,
 } from '@/lib/attendance-monitoring';
 import { getErrorMessage } from '@/lib/get-error-message';
@@ -152,13 +153,15 @@ function AttendanceMonitoringContent() {
     ADMIN_ROLES.includes(user.role) &&
     (user.role !== 'MINISTRY_COORDINATOR' || Boolean(user.ministry?.trim()));
   const coordinatorLocked = user?.role === 'MINISTRY_COORDINATOR';
-  const ministries = useMemo(() => {
-    const set = new Set(officialMinistries());
-    report?.groups.forEach((g) => {
-      if (g.ministry) set.add(g.ministry);
-    });
-    return [...set].sort((a, b) => a.localeCompare(b));
-  }, [report]);
+  const ministries = useMemo(
+    () =>
+      ministryDropdownOptions(
+        officialMinistries(),
+        report?.groups.map((g) => g.ministry) ?? [],
+        groupByParam,
+      ),
+    [report, groupByParam],
+  );
 
   const setQuery = useCallback(
     (next: {
@@ -683,7 +686,7 @@ function MonthPctStrip({
           <span
             key={`${kind}-${row.month}`}
             title={`${MONTH_NAMES[row.month - 1]} ${formatPct(pct)}`}
-            className="inline-flex min-w-[1.75rem] flex-col items-center rounded bg-slate-100 px-1 py-0.5 text-xs font-semibold text-slate-700"
+            className="inline-flex min-w-[2.25rem] flex-col items-center rounded bg-slate-100 px-1 py-0.5 text-lg font-semibold text-slate-700"
           >
             <span>{short[row.month - 1]}</span>
             <span>{pct == null ? '—' : pct}</span>

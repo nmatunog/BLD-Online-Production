@@ -424,6 +424,24 @@ export function gridPctCell(pct: number | null): string {
   return pct == null ? 'n/a' : String(pct);
 }
 
+const CSV_FORMULA_CHARS = new Set(['=', '+', '-', '@']);
+
+/**
+ * CSV cell, quoted when needed. A leading = + - @ (or tab/CR), including after
+ * leading whitespace, is prefixed with an apostrophe so a member name cannot run
+ * as a spreadsheet formula. En-dash week ticks (`–`) are left unchanged.
+ */
+export function csvCell(value: string): string {
+  const firstNonEmpty = [...value].find((ch) => ch !== ' ' && ch !== '\t' && ch !== '\r' && ch !== '\n');
+  const formulaLead =
+    CSV_FORMULA_CHARS.has(value.charAt(0)) ||
+    value.startsWith('\t') ||
+    value.startsWith('\r') ||
+    (firstNonEmpty != null && CSV_FORMULA_CHARS.has(firstNonEmpty));
+  const safe = formulaLead ? `'${value}` : value;
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+
 export const REPORT_ADMIN_ROLES = [
   'SUPER_USER',
   'ADMINISTRATOR',

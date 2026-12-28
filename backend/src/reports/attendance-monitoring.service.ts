@@ -14,6 +14,7 @@ import {
   countYtdWscAcrossMinistries,
   encounterClassLabel,
   eventsInManilaMonth,
+  csvCell,
   formatMemberReportName,
   gridPctCell,
   gridWeekMark,
@@ -898,13 +899,6 @@ export class AttendanceMonitoringService {
     const out = await workbook.xlsx.writeBuffer();
     return Buffer.from(out);
   }
-}
-
-function csvCell(value: string): string {
-  if (value.includes(',') || value.includes('"') || value.includes('\n')) {
-    return `"${value.replace(/"/g, '""')}"`;
-  }
-  return value;
 }
 
 function formatGeneratedManila(iso: string): string {

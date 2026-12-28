@@ -3,8 +3,10 @@ import {
   buildAttendanceMonitoringUrlQuery,
   formatAttendedHeld,
   formatPct,
+  isInManilaYearMonth,
   isLowPct,
   manilaPeriodDates,
+  ministryDropdownOptions,
   periodLabel,
 } from './attendance-monitoring';
 import { buildAttendanceMonitoringExportParams } from '@/services/reports.service';
@@ -31,6 +33,26 @@ describe('Manila report period dates', () => {
     expect(monthly).toEqual({ startDate: '2026-10-01', endDate: '2026-10-31' });
     const annual = manilaPeriodDates('annual', { year: '2026' });
     expect(annual).toEqual({ startDate: '2026-01-01', endDate: '2026-12-31' });
+  });
+
+  it('classifies events by Manila year/month, not browser-local getters', () => {
+    const jan1Manila = '2026-01-01T00:00:00+08:00';
+    expect(isInManilaYearMonth(jan1Manila, 2026, 1)).toBe(true);
+    expect(isInManilaYearMonth(jan1Manila, 2025, 12)).toBe(false);
+  });
+});
+
+describe('ministry dropdown options', () => {
+  it('does not put encounter-class labels in the Ministry dropdown when grouping by encounter class', () => {
+    const official = ['Music Ministry', 'Praise Ministry'];
+    const grouped = ministryDropdownOptions(official, ['ME 18', 'SE 12', 'Music Ministry'], 'encounterClass');
+    expect(grouped).not.toContain('ME 18');
+    expect(grouped).not.toContain('SE 12');
+    expect(grouped).toEqual([...official].sort((a, b) => a.localeCompare(b)));
+
+    const byMinistry = ministryDropdownOptions(official, ['Music Ministry', 'Unassigned'], 'ministry');
+    expect(byMinistry).toContain('Unassigned');
+    expect(byMinistry).toContain('Music Ministry');
   });
 });
 

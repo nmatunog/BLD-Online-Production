@@ -158,6 +158,32 @@ export function manilaCurrentMonthRange(now?: Date): { startDate: string; endDat
   return manilaPeriodDates('monthly', { now });
 }
 
+/** Ministry filter options. Encounter-class group labels must not appear here. */
+export function ministryDropdownOptions(
+  official: string[],
+  groupNames: string[],
+  groupBy: 'ministry' | 'encounterClass',
+): string[] {
+  const set = new Set(official);
+  if (groupBy === 'ministry') {
+    for (const name of groupNames) {
+      if (name) set.add(name);
+    }
+  }
+  return [...set].sort((a, b) => a.localeCompare(b));
+}
+
+export function isInManilaYearMonth(
+  value: string | Date | null | undefined,
+  year: number,
+  month: number,
+): boolean {
+  const ymd = toManilaDateInput(value);
+  if (!ymd) return false;
+  const [y, m] = ymd.split('-').map(Number);
+  return y === year && m === month;
+}
+
 export function buildAttendanceMonitoringUrlQuery(input: {
   year: number;
   month: number | null;

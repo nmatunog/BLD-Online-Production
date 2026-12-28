@@ -20,7 +20,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { toast } from 'sonner';
 import { getErrorMessage } from '@/lib/get-error-message';
-import { manilaCurrentMonthRange, manilaPeriodDates } from '@/lib/attendance-monitoring';
+import { isInManilaYearMonth, manilaCurrentMonthRange, manilaPeriodDates, manilaTodayParts } from '@/lib/attendance-monitoring';
 import DashboardHeader from '@/components/layout/DashboardHeader';
 import {
   Chart as ChartJS,
@@ -57,8 +57,8 @@ export default function ReportsPage() {
   const [showIndividualReports, setShowIndividualReports] = useState(false);
   const [individualReportConfig, setIndividualReportConfig] = useState({
     period: PeriodType.MONTHLY,
-    selectedMonth: (new Date().getMonth() + 1).toString(),
-    selectedYear: new Date().getFullYear().toString(),
+    selectedMonth: String(manilaTodayParts().month),
+    selectedYear: String(manilaTodayParts().year),
     selectedQuarter: 'Q1',
     startDate: '',
     endDate: '',
@@ -133,7 +133,7 @@ export default function ReportsPage() {
     ministry: '',
     apostolate: '',
     selectedMonth: '',
-    selectedYear: new Date().getFullYear().toString(),
+    selectedYear: String(manilaTodayParts().year),
     selectedQuarter: '',
   });
   const [monthlyTrendData, setMonthlyTrendData] = useState<MonthlyAttendanceTrendPoint[] | null>(null);
@@ -490,12 +490,11 @@ export default function ReportsPage() {
       // Get unique ministries
       const uniqueMinistries = new Set(members.map(m => m.ministry).filter(Boolean));
 
-      // Calculate this month events
-      const now = new Date();
-      const thisMonthEvents = events.filter(e => {
-        const eventDate = new Date(e.startDate);
-        return eventDate.getMonth() === now.getMonth() && eventDate.getFullYear() === now.getFullYear();
-      }).length;
+      // Calculate this month events (Asia/Manila calendar, not browser-local)
+      const manilaNow = manilaTodayParts();
+      const thisMonthEvents = events.filter((e) =>
+        isInManilaYearMonth(e.startDate, manilaNow.year, manilaNow.month),
+      ).length;
 
       const metrics = {
         totalMembers: members.length,
@@ -510,11 +509,10 @@ export default function ReportsPage() {
       console.error('Error loading dashboard metrics:', error);
       // Fallback metrics
       const uniqueMinistries = new Set(members.map(m => m.ministry).filter(Boolean));
-      const now = new Date();
-      const thisMonthEvents = events.filter(e => {
-        const eventDate = new Date(e.startDate);
-        return eventDate.getMonth() === now.getMonth() && eventDate.getFullYear() === now.getFullYear();
-      }).length;
+      const manilaNow = manilaTodayParts();
+      const thisMonthEvents = events.filter((e) =>
+        isInManilaYearMonth(e.startDate, manilaNow.year, manilaNow.month),
+      ).length;
 
       setDashboardMetrics({
         totalMembers: members.length,
