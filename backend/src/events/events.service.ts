@@ -22,7 +22,12 @@ import {
   getNextWeekdayManila,
   isInBlackoutPeriod,
   isHolyMassTuesday,
+  combineManilaDateAndTime,
+  getStartOfManilaWeek,
+  manilaStartOfInput,
+  manilaEndOfInput,
 } from '../common/utils/manila-date.helper';
+import { computeEventLiveStatus } from '../common/utils/event-manila-datetime.util';
 import { inferSeriesCode } from '../common/utils/event-series-code.helper';
 import { coordinatorCanMutateEvent } from '../common/utils/event-ministry-scope.util';
 import {
@@ -34,16 +39,6 @@ import {
 /** Number of weeks ahead to auto-create recurring occurrence rows */
 const RECURRING_OCCURRENCE_WEEKS_AHEAD = 24;
 const RECURRING_BACKFILL_DAYS = 7;
-
-/** Monday 00:00:00 UTC for the week containing d (kept for visibility clause logic) */
-function getStartOfWeekUTC(d: Date): Date {
-  const date = new Date(d);
-  const day = date.getUTCDay();
-  const diff = date.getUTCDate() - day + (day === 0 ? -6 : 1); // Monday = 1
-  date.setUTCDate(diff);
-  date.setUTCHours(0, 0, 0, 0);
-  return date;
-}
 
 /** Serialize event to JSON for audit snapshot (dates to ISO string, Decimal to number) */
 function eventToSnapshot(event: {
@@ -204,21 +199,11 @@ export class EventsService implements OnModuleInit {
     let actualEndDateTime = new Date(endDate);
 
     if (createEventDto.startTime) {
-      // Parse time string (handles both "HH:MM" and "HH:MM:SS" formats)
-      const timeParts = createEventDto.startTime.split(':');
-      const hours = parseInt(timeParts[0], 10);
-      const minutes = parseInt(timeParts[1] || '0', 10);
-      actualStartDateTime = new Date(startDate);
-      actualStartDateTime.setHours(hours, minutes, 0, 0);
+      actualStartDateTime = combineManilaDateAndTime(startDate, createEventDto.startTime);
     }
 
     if (createEventDto.endTime) {
-      // Parse time string (handles both "HH:MM" and "HH:MM:SS" formats)
-      const timeParts = createEventDto.endTime.split(':');
-      const hours = parseInt(timeParts[0], 10);
-      const minutes = parseInt(timeParts[1] || '0', 10);
-      actualEndDateTime = new Date(endDate);
-      actualEndDateTime.setHours(hours, minutes, 0, 0);
+      actualEndDateTime = combineManilaDateAndTime(endDate, createEventDto.endTime);
     }
 
     // Validate that end datetime is after start datetime
@@ -255,7 +240,7 @@ export class EventsService implements OnModuleInit {
     // prevent creating the same recurring template definition twice.
     // We include title/category so different recurring programs can share
     // the same day/time/ministry/venue slot (e.g. Community Worship vs WSC).
-    const newWeekday = startDate.getUTCDay();
+    const newWeekday = getManilaDayOfWeek(startDate);
     const newMinistry = (createEventDto.ministry || '').trim().toLowerCase();
     const newVenue = (createEventDto.venue || '').trim().toLowerCase();
     const newTitle = (createEventDto.title || '').trim().toLowerCase();
@@ -281,7 +266,7 @@ export class EventsService implements OnModuleInit {
       },
     });
     const existingSameSlot = slotCandidates.find((e) => {
-      const sameWeekday = new Date(e.startDate).getUTCDay() === newWeekday;
+      const sameWeekday = getManilaDayOfWeek(new Date(e.startDate)) === newWeekday;
       const sameMinistry = ((e.ministry || '').trim().toLowerCase() === newMinistry);
       const sameVenue = ((e.venue || '').trim().toLowerCase() === newVenue);
       const sameTitle = ((e.title || '').trim().toLowerCase() === newTitle);
@@ -692,17 +677,17 @@ export class EventsService implements OnModuleInit {
     if (startDateFrom || startDateTo) {
       where.startDate = {};
       if (startDateFrom) {
-        where.startDate.gte = new Date(startDateFrom);
+        where.startDate.gte = manilaStartOfInput(startDateFrom);
       }
       if (startDateTo) {
-        where.startDate.lte = new Date(startDateTo);
+        where.startDate.lte = manilaEndOfInput(startDateTo);
       }
     }
 
     // Normal users: recurring occurrences from this week onward (so nearest upcoming shows) OR all non-recurring events. Super User sees all via super/all.
     const isSuperUser = user?.role === UserRole.SUPER_USER;
     if (!isSuperUser && user) {
-      const startOfWeek = getStartOfWeekUTC(new Date());
+      const startOfWeek = getStartOfManilaWeek(new Date());
       const visibilityClause: Prisma.EventWhereInput = {
         OR: [
           { recurrenceTemplateId: { not: null }, startDate: { gte: startOfWeek } },
@@ -1027,18 +1012,8 @@ export class EventsService implements OnModuleInit {
     // Phase 5: OCCURRENCE scope OR normal update (no series)
     // Continue with existing update logic for this occurrence only
 
-    // Helper function to combine date and time
-    const combineDateTime = (date: Date, time?: string | null): Date => {
-      const result = new Date(date);
-      if (time) {
-        // Parse time string (handles both "HH:MM" and "HH:MM:SS" formats)
-        const timeParts = time.split(':');
-        const hours = parseInt(timeParts[0], 10);
-        const minutes = parseInt(timeParts[1] || '0', 10);
-        result.setHours(hours, minutes, 0, 0);
-      }
-      return result;
-    };
+    const combineDateTime = (date: Date, time?: string | null): Date =>
+      combineManilaDateAndTime(date, time);
 
     // Validate dates and times if provided
     if (updateEventDto.startDate && updateEventDto.endDate) {
@@ -1937,43 +1912,10 @@ export class EventsService implements OnModuleInit {
     const updates: Array<{ id: string; newStatus: EventStatus }> = [];
 
     for (const event of eventsToCheck) {
-      // Combine date with time if time exists
-      let actualStartDate = new Date(event.startDate);
-      let actualEndDate = new Date(event.endDate);
-
-      // If startTime exists, combine it with startDate
-      if (event.startTime) {
-        // Parse time string (handles both "HH:MM" and "HH:MM:SS" formats)
-        const timeParts = event.startTime.split(':');
-        const hours = parseInt(timeParts[0], 10);
-        const minutes = parseInt(timeParts[1] || '0', 10);
-        actualStartDate = new Date(event.startDate);
-        actualStartDate.setHours(hours, minutes, 0, 0);
+      const live = computeEventLiveStatus(event, now);
+      if (live !== event.status && (live === EventStatus.COMPLETED || live === EventStatus.ONGOING)) {
+        updates.push({ id: event.id, newStatus: live });
       }
-
-      // If endTime exists, combine it with endDate
-      if (event.endTime) {
-        // Parse time string (handles both "HH:MM" and "HH:MM:SS" formats)
-        const timeParts = event.endTime.split(':');
-        const hours = parseInt(timeParts[0], 10);
-        const minutes = parseInt(timeParts[1] || '0', 10);
-        actualEndDate = new Date(event.endDate);
-        actualEndDate.setHours(hours, minutes, 0, 0);
-      }
-
-      // Determine new status
-      if (actualEndDate < now) {
-        // Event has ended
-        if (event.status !== EventStatus.COMPLETED) {
-          updates.push({ id: event.id, newStatus: EventStatus.COMPLETED });
-        }
-      } else if (actualStartDate <= now && actualEndDate >= now) {
-        // Event is currently ongoing
-        if (event.status !== EventStatus.ONGOING) {
-          updates.push({ id: event.id, newStatus: EventStatus.ONGOING });
-        }
-      }
-      // If event hasn't started yet, keep it as UPCOMING (no update needed)
     }
 
     // Batch update events by target status
@@ -2431,12 +2373,6 @@ export class EventsService implements OnModuleInit {
     // Compute title: "WSC - {Official Ministry Name}"
     const title = `WSC - ${officialMinistry}`;
 
-    // Calculate next occurrence date based on first recurrence day
-    const now = new Date();
-    const nowManila = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Manila' }));
-    const dayOfWeek = nowManila.getDay();
-    
-    // Map day names to numbers (0 = Sunday, 6 = Saturday)
     const dayMap: Record<string, number> = {
       sunday: 0,
       monday: 1,
@@ -2446,26 +2382,18 @@ export class EventsService implements OnModuleInit {
       friday: 5,
       saturday: 6,
     };
-    
+
     const firstDayName = schedule.recurrenceDays[0].toLowerCase();
     const targetDay = dayMap[firstDayName];
-    
+
     if (targetDay === undefined) {
       throw new BadRequestException(`Invalid day: ${schedule.recurrenceDays[0]}`);
     }
-    
-    // Calculate days until next occurrence of target day
-    const daysUntilTarget = (targetDay - dayOfWeek + 7) % 7 || 7;
-    const nextOccurrence = new Date(nowManila);
-    nextOccurrence.setDate(nowManila.getDate() + daysUntilTarget);
-    
-    // Parse start and end times
+
     const [startHour, startMinute] = schedule.startTime.split(':').map(Number);
     const [endHour, endMinute] = schedule.endTime.split(':').map(Number);
-    
-    nextOccurrence.setHours(startHour, startMinute, 0, 0);
-    const endTime = new Date(nextOccurrence);
-    endTime.setHours(endHour, endMinute, 0, 0);
+    const nextOccurrence = getNextWeekdayManila(new Date(), targetDay, startHour, startMinute);
+    const endTime = getNextWeekdayManila(new Date(), targetDay, endHour, endMinute);
 
     // Create WSC SERIES template
     const wscSeries = await this.prisma.event.create({

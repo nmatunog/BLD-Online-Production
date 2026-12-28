@@ -7,6 +7,7 @@
 import {
   toManilaDateString,
   getManilaWeekday,
+  getManilaDayOfWeek,
   buildManilaDateTime,
   getNextWeekdayManila,
   isInBlackoutPeriod,
@@ -15,6 +16,10 @@ import {
   getManilaDateParts,
   manilaMonthBounds,
   manilaYearBounds,
+  combineManilaDateAndTime,
+  manilaStartOfInput,
+  manilaEndOfInput,
+  getStartOfManilaWeek,
 } from './manila-date.helper';
 
 describe('Manila Date Helpers', () => {
@@ -162,6 +167,34 @@ describe('Manila Date Helpers', () => {
         expect(getManilaWeekday(current)).toBe('Tuesday');
         current = addDaysManila(current, 7);
       }
+    });
+  });
+
+  describe('combineManilaDateAndTime', () => {
+    it('keeps generated occurrence time when startTime matches', () => {
+      const stored = buildManilaDateTime(2026, 9, 15, 19, 0);
+      expect(combineManilaDateAndTime(stored, '19:00').toISOString()).toBe(stored.toISOString());
+    });
+
+    it('covers a full Manila day for date-only inputs', () => {
+      const start = manilaStartOfInput('2026-09-15');
+      const end = manilaEndOfInput('2026-09-15');
+      expect(start.toISOString()).toBe('2026-09-14T16:00:00.000Z');
+      expect(toManilaDateString(end)).toBe('2026-09-15');
+      expect(end.getTime()).toBeGreaterThan(start.getTime());
+      const sixAm = buildManilaDateTime(2026, 9, 15, 6, 0);
+      expect(sixAm.getTime()).toBeGreaterThanOrEqual(start.getTime());
+      expect(sixAm.getTime()).toBeLessThanOrEqual(end.getTime());
+    });
+  });
+
+  describe('getStartOfManilaWeek', () => {
+    it('is Monday 00:00 Manila, not UTC Monday 00:00', () => {
+      const tuesday = buildManilaDateTime(2026, 9, 15, 19, 0);
+      const weekStart = getStartOfManilaWeek(tuesday);
+      expect(toManilaDateString(weekStart)).toBe('2026-09-14');
+      expect(getManilaDayOfWeek(weekStart)).toBe(1);
+      expect(weekStart.toISOString()).toBe('2026-09-13T16:00:00.000Z');
     });
   });
 });

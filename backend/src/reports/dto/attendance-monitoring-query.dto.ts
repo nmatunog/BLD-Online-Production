@@ -26,6 +26,29 @@ export class AttendanceMonitoringQueryDto {
   @IsOptional()
   @IsString()
   ministry?: string;
+
+  @ApiProperty({ required: false, example: 'ME', description: 'Encounter type filter (ME, SE, SPE, YE, FE)' })
+  @IsOptional()
+  @IsString()
+  encounterType?: string;
+
+  @ApiProperty({ required: false, example: 18, description: 'Encounter class number filter' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(999)
+  classNumber?: number;
+
+  @ApiProperty({
+    required: false,
+    enum: ['ministry', 'encounterClass'],
+    default: 'ministry',
+    description: 'Group member rows by ministry (default) or encounter class (e.g. ME 18).',
+  })
+  @IsOptional()
+  @IsIn(['ministry', 'encounterClass'])
+  groupBy?: 'ministry' | 'encounterClass';
 }
 
 export class AttendanceMonitoringExportQueryDto extends AttendanceMonitoringQueryDto {
@@ -33,4 +56,14 @@ export class AttendanceMonitoringExportQueryDto extends AttendanceMonitoringQuer
   @IsOptional()
   @IsIn(['xlsx', 'csv'])
   format?: 'xlsx' | 'csv';
+
+  @ApiProperty({
+    enum: ['summary', 'grid'],
+    required: false,
+    default: 'summary',
+    description: 'summary = current att/held table. grid = month-by-week CW/WSC sheet.',
+  })
+  @IsOptional()
+  @IsIn(['summary', 'grid'])
+  layout?: 'summary' | 'grid';
 }

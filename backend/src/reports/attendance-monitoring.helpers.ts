@@ -383,6 +383,65 @@ export function compareMinistries(a: string, b: string): number {
   return a.localeCompare(b);
 }
 
+const ENCOUNTER_TYPE_ORDER = ['ME', 'SE', 'SPE', 'YE', 'FE'];
+
+export function encounterClassLabel(
+  encounterType?: string | null,
+  classNumber?: number | null,
+): string {
+  const type = encounterType?.trim();
+  if (!type) return UNASSIGNED_MINISTRY;
+  if (classNumber == null || Number.isNaN(Number(classNumber))) return type;
+  return `${type} ${classNumber}`;
+}
+
+export function compareEncounterClasses(a: string, b: string): number {
+  if (a === UNASSIGNED_MINISTRY && b !== UNASSIGNED_MINISTRY) return 1;
+  if (b === UNASSIGNED_MINISTRY && a !== UNASSIGNED_MINISTRY) return -1;
+  const aParts = a.split(/\s+/);
+  const bParts = b.split(/\s+/);
+  const aType = aParts[0] || '';
+  const bType = bParts[0] || '';
+  const aTypeIdx = ENCOUNTER_TYPE_ORDER.indexOf(aType);
+  const bTypeIdx = ENCOUNTER_TYPE_ORDER.indexOf(bType);
+  const aOrder = aTypeIdx === -1 ? ENCOUNTER_TYPE_ORDER.length : aTypeIdx;
+  const bOrder = bTypeIdx === -1 ? ENCOUNTER_TYPE_ORDER.length : bTypeIdx;
+  if (aOrder !== bOrder) return aOrder - bOrder;
+  if (aType !== bType) return aType.localeCompare(bType);
+  const aNum = Number(aParts[1]);
+  const bNum = Number(bParts[1]);
+  if (!Number.isNaN(aNum) && !Number.isNaN(bNum) && aNum !== bNum) return aNum - bNum;
+  return a.localeCompare(b);
+}
+
+export function gridWeekMark(mark: WeekMark): string {
+  if (mark === 'attended') return '✓';
+  if (mark === 'absent') return '–';
+  return '';
+}
+
+export function gridPctCell(pct: number | null): string {
+  return pct == null ? 'n/a' : String(pct);
+}
+
+const CSV_FORMULA_CHARS = new Set(['=', '+', '-', '@']);
+
+/**
+ * CSV cell, quoted when needed. A leading = + - @ (or tab/CR), including after
+ * leading whitespace, is prefixed with an apostrophe so a member name cannot run
+ * as a spreadsheet formula. En-dash week ticks (`–`) are left unchanged.
+ */
+export function csvCell(value: string): string {
+  const firstNonEmpty = [...value].find((ch) => ch !== ' ' && ch !== '\t' && ch !== '\r' && ch !== '\n');
+  const formulaLead =
+    CSV_FORMULA_CHARS.has(value.charAt(0)) ||
+    value.startsWith('\t') ||
+    value.startsWith('\r') ||
+    (firstNonEmpty != null && CSV_FORMULA_CHARS.has(firstNonEmpty));
+  const safe = formulaLead ? `'${value}` : value;
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+
 export const REPORT_ADMIN_ROLES = [
   'SUPER_USER',
   'ADMINISTRATOR',

@@ -6,13 +6,18 @@ import { getManilaDateParts, manilaYearBounds, toManilaDateString } from '../com
 import {
   UNASSIGNED_MINISTRY,
   averagePct,
+  compareEncounterClasses,
   compareMinistries,
   countAttendedHeld,
   countAttendedHeldFromEvents,
   countWscWithCarryover,
   countYtdWscAcrossMinistries,
+  encounterClassLabel,
   eventsInManilaMonth,
+  csvCell,
   formatMemberReportName,
+  gridPctCell,
+  gridWeekMark,
   isCwEvent,
   isReportableOccurrence,
   isSessionHeld,
@@ -27,10 +32,16 @@ import {
   resolveMinistryRanges,
   sessionStatus,
   wscEventsForMinistry,
+  type AttendanceWeekSlot,
   type MemberEligibility,
   type SessionEventInput,
+  type WeekMark,
 } from './attendance-monitoring.helpers';
-import type { AttendanceMonitoringReport } from './attendance-monitoring.types';
+import type {
+  AttendanceMonitoringMemberRow,
+  AttendanceMonitoringReport,
+  MemberMonthBreakdown,
+} from './attendance-monitoring.types';
 
 const MONTH_NAMES = [
   'January',
@@ -52,7 +63,14 @@ export class AttendanceMonitoringService {
   constructor(private readonly prisma: PrismaService) {}
 
   async getReport(
-    query: { year: number; month?: number; ministry?: string },
+    query: {
+      year: number;
+      month?: number;
+      ministry?: string;
+      encounterType?: string;
+      classNumber?: number;
+      groupBy?: 'ministry' | 'encounterClass';
+    },
     user: { role?: string | null; ministry?: string | null },
   ): Promise<AttendanceMonitoringReport> {
     const scope = resolveAttendanceMonitoringMinistry(user, query.ministry);
@@ -63,6 +81,9 @@ export class AttendanceMonitoringService {
     const year = query.year;
     const month = query.month ?? null;
     const ministryFilter = scope.ministry;
+    const encounterTypeFilter = query.encounterType?.trim() || null;
+    const classNumberFilter = query.classNumber ?? null;
+    const groupBy = query.groupBy === 'encounterClass' ? 'encounterClass' : 'ministry';
 
     const { start, end } = manilaYearBounds(year);
     const generatedAt = new Date();
@@ -80,6 +101,8 @@ export class AttendanceMonitoringService {
           lastName: true,
           middleName: true,
           ministry: true,
+          encounterType: true,
+          classNumber: true,
           attendanceStartDate: true,
           createdAt: true,
         },
@@ -177,7 +200,14 @@ export class AttendanceMonitoringService {
         periodBounds.end,
         member.ministry,
       );
-      return ministryFilter ? current === ministryFilter : true;
+      if (ministryFilter && current !== ministryFilter) return false;
+      if (encounterTypeFilter && (member.encounterType || '').trim() !== encounterTypeFilter) {
+        return false;
+      }
+      if (classNumberFilter != null && member.classNumber !== classNumberFilter) {
+        return false;
+      }
+      return true;
     });
 
     const sessions: SessionEventInput[] = events.map((e) => ({
@@ -194,10 +224,17 @@ export class AttendanceMonitoringService {
     const allCw = reportable.filter(isCwEvent);
     const allWsc = reportable.filter(isWscEvent);
 
-    const periodCw = month ? eventsInManilaMonth(allCw, year, month) : allCw;
-    const periodWscAll = month ? eventsInManilaMonth(allWsc, year, month) : allWsc;
+    const nowParts = getManilaDateParts(generatedAt);
+    const ytdThroughMonth = month ?? (nowParts.year === year ? nowParts.month : 12);
+    const ytdCw = allCw.filter((e) => getManilaDateParts(e.startDate).month <= ytdThroughMonth);
+    const ytdWscEvents = allWsc.filter((e) => getManilaDateParts(e.startDate).month <= ytdThroughMonth);
 
-    const cwWeekSlots = mapMonthWeekSlots(periodCw);
+    // Single-month view uses that month's sessions. All-months counts use every held
+    // YTD session (same basis as YTD), not the first 5 week slots of the year.
+    const periodCw = month ? eventsInManilaMonth(allCw, year, month) : ytdCw;
+    const periodWscAll = month ? eventsInManilaMonth(allWsc, year, month) : ytdWscEvents;
+
+    const cwWeekSlots = month ? mapMonthWeekSlots(periodCw) : [];
 
     const wscMinistries = new Set<string>();
     if (ministryFilter) {
@@ -232,57 +269,60 @@ export class AttendanceMonitoringService {
       ? wscEventsForMinistry(periodWscAll, ministryFilter)
       : periodWscAll;
 
-    const nowParts = getManilaDateParts(generatedAt);
-    const ytdThroughMonth = month ?? (nowParts.year === year ? nowParts.month : 12);
-    const ytdCw = allCw.filter((e) => {
-      const parts = getManilaDateParts(e.startDate);
-      return parts.month <= ytdThroughMonth;
-    });
-
     const groupsMap = new Map<string, typeof scopedMembers>();
     for (const member of scopedMembers) {
       const eligibility = eligibilityByMember.get(member.id);
-      const key = ministryAtPeriodEnd(
+      const displayMinistry = ministryAtPeriodEnd(
         eligibility?.ranges ?? [],
         periodBounds.end,
         member.ministry,
       );
+      const key =
+        groupBy === 'encounterClass'
+          ? encounterClassLabel(member.encounterType, member.classNumber)
+          : displayMinistry;
       const list = groupsMap.get(key) ?? [];
       list.push(member);
       groupsMap.set(key, list);
     }
 
-    const periodWscForMemberPct = month ? periodWscAll : allWsc.filter((e) => {
-      return getManilaDateParts(e.startDate).month <= ytdThroughMonth;
-    });
-    const ytdWscEvents = allWsc.filter((e) => getManilaDateParts(e.startDate).month <= ytdThroughMonth);
+    const periodWscForMemberPct = periodWscAll;
+
+    const cwSlotsByMonth: AttendanceWeekSlot[][] = [];
+    const wscSlotsByMonthByMinistry: Array<Record<string, AttendanceWeekSlot[]>> = [];
+    const wscEventsByMonth: SessionEventInput[][] = [];
+    for (let m = 1; m <= 12; m++) {
+      const monthCw = eventsInManilaMonth(allCw, year, m);
+      const monthWsc = eventsInManilaMonth(allWsc, year, m);
+      cwSlotsByMonth[m] = mapMonthWeekSlots(monthCw);
+      wscEventsByMonth[m] = monthWsc;
+      const byMinistry: Record<string, AttendanceWeekSlot[]> = {};
+      for (const ministryName of wscMinistries) {
+        const key = ministryName === UNASSIGNED_MINISTRY ? null : ministryName;
+        byMinistry[ministryName] = mapMonthWeekSlots(wscEventsForMinistry(monthWsc, key));
+      }
+      wscSlotsByMonthByMinistry[m] = byMinistry;
+    }
+
+    const sortGroups = groupBy === 'encounterClass' ? compareEncounterClasses : compareMinistries;
 
     const groups = [...groupsMap.entries()]
-      .sort(([a], [b]) => compareMinistries(a, b))
-      .map(([ministryName, groupMembers]) => {
-        const wscSlots = wscByMinistrySlots[ministryName] ?? [];
-        const ytdCwEvents = ytdCw;
-
-        const rows = groupMembers.map((member) => {
+      .sort(([a], [b]) => sortGroups(a, b))
+      .map(([groupName, groupMembers]) => {
+        const rows: AttendanceMonitoringMemberRow[] = groupMembers.map((member) => {
           const attended = attendedByMember.get(member.id) ?? new Set<string>();
           const eligibility = eligibilityByMember.get(member.id) ?? {
             communityStart: toManilaDateString(member.createdAt),
             ranges: [],
           };
-          const note = memberMinistryNote(eligibility.ranges, ministryName, periodBounds.start);
-          const cw = countAttendedHeld(cwWeekSlots, attended, {
-            communityStart: eligibility.communityStart,
-          });
-          const wsc = countWscWithCarryover(
-            wscSlots,
-            wscByMinistrySlots,
-            attended,
+          const displayMinistry = ministryAtPeriodEnd(
             eligibility.ranges,
-            ministryName,
-            eligibility.communityStart,
-            periodWscForMemberPct,
+            periodBounds.end,
+            member.ministry,
           );
-          const ytdCwStats = countAttendedHeldFromEvents(ytdCwEvents, attended, {
+          const note = memberMinistryNote(eligibility.ranges, displayMinistry, periodBounds.start);
+          const wscSlots = wscByMinistrySlots[displayMinistry] ?? [];
+          const ytdCwStats = countAttendedHeldFromEvents(ytdCw, attended, {
             communityStart: eligibility.communityStart,
           });
           const ytdWscStats = countYtdWscAcrossMinistries(
@@ -291,12 +331,66 @@ export class AttendanceMonitoringService {
             eligibility.ranges,
             eligibility.communityStart,
           );
+
+          let cw;
+          let wsc;
+          if (month) {
+            cw = countAttendedHeld(cwWeekSlots, attended, {
+              communityStart: eligibility.communityStart,
+            });
+            wsc = countWscWithCarryover(
+              wscSlots,
+              wscByMinistrySlots,
+              attended,
+              eligibility.ranges,
+              displayMinistry,
+              eligibility.communityStart,
+              periodWscForMemberPct,
+            );
+          } else {
+            const cwCounts = countAttendedHeldFromEvents(periodCw, attended, {
+              communityStart: eligibility.communityStart,
+            });
+            const wscCounts = countYtdWscAcrossMinistries(
+              periodWscForMemberPct,
+              attended,
+              eligibility.ranges,
+              eligibility.communityStart,
+            );
+            cw = { ...cwCounts, weeks: [] as WeekMark[] };
+            wsc = { ...wscCounts, weeks: [] as WeekMark[], weekMinistries: [] as Array<string | null> };
+          }
+
+          const months: MemberMonthBreakdown[] = [];
+          for (let m = 1; m <= 12; m++) {
+            const monthCwSlots = cwSlotsByMonth[m] ?? [];
+            const monthWscSlotsMap = wscSlotsByMonthByMinistry[m] ?? {};
+            const monthWscSlots = monthWscSlotsMap[displayMinistry] ?? [];
+            months.push({
+              month: m,
+              cw: countAttendedHeld(monthCwSlots, attended, {
+                communityStart: eligibility.communityStart,
+              }),
+              wsc: countWscWithCarryover(
+                monthWscSlots,
+                monthWscSlotsMap,
+                attended,
+                eligibility.ranges,
+                displayMinistry,
+                eligibility.communityStart,
+                wscEventsByMonth[m] ?? [],
+              ),
+            });
+          }
+
           return {
             id: member.id,
             name: formatMemberReportName(member),
             firstName: member.firstName,
             lastName: member.lastName,
             ministry: member.ministry,
+            encounterType: member.encounterType ?? null,
+            classNumber: member.classNumber ?? null,
             attendanceStartDate: member.attendanceStartDate
               ? toManilaDateString(member.attendanceStartDate)
               : null,
@@ -308,11 +402,12 @@ export class AttendanceMonitoringService {
             ytdCw: ytdCwStats,
             ytdWsc: ytdWscStats,
             needsFollowUp: needsFollowUp(cw.pct, wsc.pct),
+            months,
           };
         });
 
         return {
-          ministry: ministryName,
+          ministry: groupName,
           avgCwPct: averagePct(rows.map((r) => r.cw.pct)),
           avgWscPct: averagePct(rows.map((r) => r.wsc.pct)),
           avgYtdCwPct: averagePct(rows.map((r) => r.ytdCw.pct)),
@@ -334,6 +429,9 @@ export class AttendanceMonitoringService {
       year,
       month,
       ministry: ministryFilter,
+      encounterType: encounterTypeFilter,
+      classNumber: classNumberFilter,
+      groupBy,
       timezone: 'Asia/Manila',
       generatedAt: generatedAt.toISOString(),
       summary: {
@@ -352,7 +450,7 @@ export class AttendanceMonitoringService {
       weeks: {
         cw: cwWeekSlots,
         wscByMinistry: Object.fromEntries(
-          groups.map((group) => [group.ministry, wscByMinistrySlots[group.ministry] ?? []]),
+          [...wscMinistries].map((name) => [name, wscByMinistrySlots[name] ?? []]),
         ),
       },
       groups,
@@ -360,15 +458,42 @@ export class AttendanceMonitoringService {
   }
 
   async exportWorkbook(
-    query: { year: number; month?: number; ministry?: string; format?: 'xlsx' | 'csv' },
+    query: {
+      year: number;
+      month?: number;
+      ministry?: string;
+      encounterType?: string;
+      classNumber?: number;
+      groupBy?: 'ministry' | 'encounterClass';
+      format?: 'xlsx' | 'csv';
+      layout?: 'summary' | 'grid';
+    },
     user: { role?: string | null; ministry?: string | null },
   ): Promise<{ buffer: Buffer; filename: string; contentType: string }> {
     const report = await this.getReport(query, user);
     const format = query.format ?? 'xlsx';
+    const layout = query.layout ?? 'summary';
     const periodLabel = this.periodLabel(report.year, report.month);
     const ministryLabel = report.ministry || 'All';
-    const baseName = `BLD Attendance Monitoring ${periodLabel}`;
 
+    if (layout === 'grid') {
+      const yearLabel = report.month ? `${MONTH_NAMES[report.month - 1]} ${report.year}` : String(report.year);
+      const baseName = `BLD Attendance Monitoring ${yearLabel} grid`;
+      if (format === 'csv') {
+        return {
+          buffer: Buffer.from(this.toGridCsv(report), 'utf8'),
+          filename: `${baseName}.csv`,
+          contentType: 'text/csv; charset=utf-8',
+        };
+      }
+      return {
+        buffer: await this.toGridXlsx(report),
+        filename: `${baseName}.xlsx`,
+        contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      };
+    }
+
+    const baseName = `BLD Attendance Monitoring ${periodLabel}`;
     if (format === 'csv') {
       const csv = this.toCsv(report);
       return {
@@ -553,13 +678,227 @@ export class AttendanceMonitoringService {
     const out = await workbook.xlsx.writeBuffer();
     return Buffer.from(out);
   }
-}
 
-function csvCell(value: string): string {
-  if (value.includes(',') || value.includes('"') || value.includes('\n')) {
-    return `"${value.replace(/"/g, '""')}"`;
+  private gridMonths(report: AttendanceMonitoringReport): number[] {
+    if (report.month) return [report.month];
+    return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
   }
-  return value;
+
+  private monthBlockValues(monthData: MemberMonthBreakdown | undefined): string[] {
+    const emptyWeeks = Array(5).fill('');
+    const cwWeeks = [...(monthData?.cw.weeks ?? []), ...emptyWeeks].slice(0, 5).map(gridWeekMark);
+    const wscWeeks = [...(monthData?.wsc.weeks ?? []), ...emptyWeeks].slice(0, 5).map(gridWeekMark);
+    return [
+      ...cwWeeks,
+      ...wscWeeks,
+      monthData ? String(monthData.cw.attended) : '',
+      gridPctCell(monthData?.cw.pct ?? null),
+      monthData ? String(monthData.wsc.attended) : '',
+      gridPctCell(monthData?.wsc.pct ?? null),
+    ];
+  }
+
+  private monthHeaderRow2(): string[] {
+    return [
+      'CW W1',
+      'CW W2',
+      'CW W3',
+      'CW W4',
+      'CW W5',
+      'WSC W1',
+      'WSC W2',
+      'WSC W3',
+      'WSC W4',
+      'WSC W5',
+      'CW n',
+      'CW %',
+      'WSC n',
+      'WSC %',
+    ];
+  }
+
+  private toGridCsv(report: AttendanceMonitoringReport): string {
+    const months = this.gridMonths(report);
+    const header1 = [
+      "MINISTRY / MEMBER'S NAME",
+      ...months.flatMap((m) => {
+        const name = MONTH_NAMES[m - 1].toUpperCase();
+        return [name, ...Array(13).fill('')];
+      }),
+      'TOTAL CW %',
+      'TOTAL WSC %',
+    ];
+    const header2 = ['', ...months.flatMap(() => this.monthHeaderRow2()), '', ''];
+    const lines = [header1.map(csvCell).join(','), header2.map(csvCell).join(',')];
+
+    for (const group of report.groups) {
+      lines.push([csvCell(group.ministry), ...Array(header1.length - 1).fill('')].join(','));
+      for (const member of group.members) {
+        const monthCells = months.flatMap((m) => {
+          const monthData = member.months.find((row) => row.month === m);
+          return this.monthBlockValues(monthData);
+        });
+        lines.push(
+          [
+            csvCell(this.memberExportName(member)),
+            ...monthCells.map((v) => csvCell(v)),
+            csvCell(gridPctCell(member.ytdCw.pct)),
+            csvCell(gridPctCell(member.ytdWsc.pct)),
+          ].join(','),
+        );
+      }
+      const blankMonth = months.flatMap((m) => [
+        ...Array(10).fill(''),
+        '',
+        gridPctCell(averagePct(group.members.map((mem) => mem.months.find((row) => row.month === m)?.cw.pct ?? null))),
+        '',
+        gridPctCell(averagePct(group.members.map((mem) => mem.months.find((row) => row.month === m)?.wsc.pct ?? null))),
+      ]);
+      lines.push(
+        [
+          csvCell(`${group.ministry} average`),
+          ...blankMonth.map((v) => csvCell(v)),
+          csvCell(gridPctCell(group.avgYtdCwPct)),
+          csvCell(gridPctCell(group.avgYtdWscPct)),
+        ].join(','),
+      );
+    }
+    lines.push('');
+    lines.push(
+      csvCell(
+        'Legend: ✓ = attended, – = absent, blank = cancelled (not counted), not held, or not yet a member. % = attended ÷ sessions held. n/a = no eligible sessions.',
+      ),
+    );
+    return lines.join('\n');
+  }
+
+  private async toGridXlsx(report: AttendanceMonitoringReport): Promise<Buffer> {
+    const months = this.gridMonths(report);
+    const monthBlockCols = 14;
+    const lastCol = 1 + months.length * monthBlockCols + 2;
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = 'BLD Online';
+    workbook.created = new Date();
+    const sheet = workbook.addWorksheet('Attendance', {
+      views: [{ state: 'frozen', ySplit: 3, xSplit: 1 }],
+    });
+
+    const navy = 'FF1E3A5F';
+    const slateHeader = 'FFE2E8F0';
+    const ministryFill = 'FFCBD5E1';
+    const greyMark = 'FFCBD5E1';
+
+    sheet.mergeCells(1, 1, 1, lastCol);
+    sheet.getCell(1, 1).value = `BLD ATTENDANCE MONITORING ${report.year}`;
+    sheet.getCell(1, 1).font = { bold: true, size: 16, color: { argb: navy } };
+
+    sheet.getCell(2, 1).value = "MINISTRY / MEMBER'S NAME";
+    sheet.getCell(2, 1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    sheet.getCell(2, 1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: navy } };
+    sheet.mergeCells(2, 1, 3, 1);
+
+    months.forEach((month, index) => {
+      const startCol = 2 + index * monthBlockCols;
+      const endCol = startCol + monthBlockCols - 1;
+      sheet.mergeCells(2, startCol, 2, endCol);
+      const cell = sheet.getCell(2, startCol);
+      cell.value = MONTH_NAMES[month - 1].toUpperCase();
+      cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: navy } };
+      cell.alignment = { horizontal: 'center' };
+      this.monthHeaderRow2().forEach((label, i) => {
+        const headerCell = sheet.getCell(3, startCol + i);
+        headerCell.value = label;
+        headerCell.font = { bold: true };
+        headerCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: slateHeader } };
+        headerCell.alignment = { horizontal: 'center' };
+      });
+    });
+
+    const totalCwCol = lastCol - 1;
+    const totalWscCol = lastCol;
+    sheet.mergeCells(2, totalCwCol, 3, totalCwCol);
+    sheet.mergeCells(2, totalWscCol, 3, totalWscCol);
+    sheet.getCell(2, totalCwCol).value = 'TOTAL CW %';
+    sheet.getCell(2, totalWscCol).value = 'TOTAL WSC %';
+    for (const col of [totalCwCol, totalWscCol]) {
+      sheet.getCell(2, col).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      sheet.getCell(2, col).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: navy } };
+      sheet.getCell(2, col).alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    }
+
+    const weekGrey = (mark: WeekMark | undefined) =>
+      mark === 'cancelled' || mark === 'n/a' || mark === 'not_yet_member';
+
+    for (const group of report.groups) {
+      const headerRow = sheet.addRow([group.ministry]);
+      sheet.mergeCells(headerRow.number, 1, headerRow.number, lastCol);
+      headerRow.font = { bold: true };
+      headerRow.eachCell((cell) => {
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: ministryFill } };
+      });
+
+      for (const member of group.members) {
+        const values: Array<string | number> = [this.memberExportName(member)];
+        const greyCols: number[] = [];
+        months.forEach((m) => {
+          const monthData = member.months.find((row) => row.month === m);
+          const block = this.monthBlockValues(monthData);
+          const colBase = values.length;
+          block.forEach((v, i) => {
+            if (i < 5 && weekGrey(monthData?.cw.weeks[i])) greyCols.push(colBase + i);
+            if (i >= 5 && i < 10 && weekGrey(monthData?.wsc.weeks[i - 5])) greyCols.push(colBase + i);
+            const isPct = i === 11 || i === 13;
+            if (isPct && v !== 'n/a' && v !== '') {
+              values.push(Number(v));
+            } else if (i === 10 || i === 12) {
+              values.push(v === '' ? '' : Number(v));
+            } else {
+              values.push(v);
+            }
+          });
+        });
+        values.push(member.ytdCw.pct == null ? 'n/a' : member.ytdCw.pct);
+        values.push(member.ytdWsc.pct == null ? 'n/a' : member.ytdWsc.pct);
+        const row = sheet.addRow(values);
+        for (const col of greyCols) {
+          row.getCell(col + 1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: greyMark } };
+        }
+      }
+
+      const avgValues: Array<string | number> = [`${group.ministry} average`];
+      months.forEach((m) => {
+        const cwPct = averagePct(group.members.map((mem) => mem.months.find((row) => row.month === m)?.cw.pct ?? null));
+        const wscPct = averagePct(group.members.map((mem) => mem.months.find((row) => row.month === m)?.wsc.pct ?? null));
+        avgValues.push(...Array(10).fill(''));
+        avgValues.push('');
+        avgValues.push(cwPct == null ? 'n/a' : cwPct);
+        avgValues.push('');
+        avgValues.push(wscPct == null ? 'n/a' : wscPct);
+      });
+      avgValues.push(group.avgYtdCwPct == null ? 'n/a' : group.avgYtdCwPct);
+      avgValues.push(group.avgYtdWscPct == null ? 'n/a' : group.avgYtdWscPct);
+      const avgRow = sheet.addRow(avgValues);
+      avgRow.font = { bold: true };
+      avgRow.eachCell((cell) => {
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: slateHeader } };
+      });
+    }
+
+    sheet.addRow([]);
+    const legend = sheet.addRow([
+      'Legend: ✓ = attended, – = absent, blank = cancelled (not counted), not held, or not yet a member. % = attended ÷ sessions held. n/a = no eligible sessions.',
+    ]);
+    sheet.mergeCells(legend.number, 1, legend.number, lastCol);
+
+    sheet.getColumn(1).width = 32;
+    for (let col = 2; col <= lastCol; col++) {
+      sheet.getColumn(col).width = 8;
+    }
+
+    const out = await workbook.xlsx.writeBuffer();
+    return Buffer.from(out);
+  }
 }
 
 function formatGeneratedManila(iso: string): string {

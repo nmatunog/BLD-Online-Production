@@ -20,6 +20,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { toast } from 'sonner';
 import { getErrorMessage } from '@/lib/get-error-message';
+import { isInManilaYearMonth, manilaCurrentMonthRange, manilaPeriodDates, manilaTodayParts } from '@/lib/attendance-monitoring';
 import DashboardHeader from '@/components/layout/DashboardHeader';
 import {
   Chart as ChartJS,
@@ -56,8 +57,8 @@ export default function ReportsPage() {
   const [showIndividualReports, setShowIndividualReports] = useState(false);
   const [individualReportConfig, setIndividualReportConfig] = useState({
     period: PeriodType.MONTHLY,
-    selectedMonth: (new Date().getMonth() + 1).toString(),
-    selectedYear: new Date().getFullYear().toString(),
+    selectedMonth: String(manilaTodayParts().month),
+    selectedYear: String(manilaTodayParts().year),
     selectedQuarter: 'Q1',
     startDate: '',
     endDate: '',
@@ -132,7 +133,7 @@ export default function ReportsPage() {
     ministry: '',
     apostolate: '',
     selectedMonth: '',
-    selectedYear: new Date().getFullYear().toString(),
+    selectedYear: String(manilaTodayParts().year),
     selectedQuarter: '',
   });
   const [monthlyTrendData, setMonthlyTrendData] = useState<MonthlyAttendanceTrendPoint[] | null>(null);
@@ -266,15 +267,11 @@ export default function ReportsPage() {
       setDataLoading(false);
     });
 
-    // Initialize individual report config dates
-    const currentMonth = new Date().getMonth() + 1;
-    const currentYear = new Date().getFullYear();
-    const monthStart = new Date(currentYear, currentMonth - 1, 1);
-    const monthEnd = new Date(currentYear, currentMonth, 0);
+    const { startDate, endDate } = manilaCurrentMonthRange();
     setIndividualReportConfig(prev => ({
       ...prev,
-      startDate: monthStart.toISOString().split('T')[0],
-      endDate: monthEnd.toISOString().split('T')[0],
+      startDate,
+      endDate,
     }));
   }, [router]);
 
@@ -493,12 +490,11 @@ export default function ReportsPage() {
       // Get unique ministries
       const uniqueMinistries = new Set(members.map(m => m.ministry).filter(Boolean));
 
-      // Calculate this month events
-      const now = new Date();
-      const thisMonthEvents = events.filter(e => {
-        const eventDate = new Date(e.startDate);
-        return eventDate.getMonth() === now.getMonth() && eventDate.getFullYear() === now.getFullYear();
-      }).length;
+      // Calculate this month events (Asia/Manila calendar, not browser-local)
+      const manilaNow = manilaTodayParts();
+      const thisMonthEvents = events.filter((e) =>
+        isInManilaYearMonth(e.startDate, manilaNow.year, manilaNow.month),
+      ).length;
 
       const metrics = {
         totalMembers: members.length,
@@ -513,11 +509,10 @@ export default function ReportsPage() {
       console.error('Error loading dashboard metrics:', error);
       // Fallback metrics
       const uniqueMinistries = new Set(members.map(m => m.ministry).filter(Boolean));
-      const now = new Date();
-      const thisMonthEvents = events.filter(e => {
-        const eventDate = new Date(e.startDate);
-        return eventDate.getMonth() === now.getMonth() && eventDate.getFullYear() === now.getFullYear();
-      }).length;
+      const manilaNow = manilaTodayParts();
+      const thisMonthEvents = events.filter((e) =>
+        isInManilaYearMonth(e.startDate, manilaNow.year, manilaNow.month),
+      ).length;
 
       setDashboardMetrics({
         totalMembers: members.length,
@@ -531,89 +526,24 @@ export default function ReportsPage() {
     }
   }, [attendanceRecords, members, events, calculateAttendanceRate, calculateRecurringEventMetrics, calculateMinistryPerformance, calculateRecentTrends]);
 
-  // Calculate period dates based on period type
   const calculatePeriodDates = useCallback((period: PeriodType, selectedMonth?: string, selectedYear?: string, selectedQuarter?: string) => {
-    const currentYear = selectedYear ? parseInt(selectedYear) : new Date().getFullYear();
-    const currentMonth = selectedMonth ? parseInt(selectedMonth) - 1 : new Date().getMonth();
-    const now = new Date();
-
-    switch (period) {
-      case PeriodType.WEEKLY:
-        const dayOfWeek = now.getDay();
-        const weekStart = new Date(now);
-        weekStart.setDate(now.getDate() - (dayOfWeek === 0 ? 6 : dayOfWeek - 1));
-        weekStart.setHours(0, 0, 0, 0);
-        const weekEnd = new Date(weekStart);
-        weekEnd.setDate(weekStart.getDate() + 6);
-        weekEnd.setHours(23, 59, 59, 999);
-        return {
-          startDate: weekStart.toISOString().split('T')[0],
-          endDate: weekEnd.toISOString().split('T')[0],
-        };
-
-      case PeriodType.MONTHLY:
-        if (!selectedMonth || !selectedYear) {
-          const start = new Date(now.getFullYear(), now.getMonth(), 1);
-          const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-          return {
-            startDate: start.toISOString().split('T')[0],
-            endDate: end.toISOString().split('T')[0],
-          };
-        }
-        const monthStart = new Date(currentYear, currentMonth, 1);
-        const monthEnd = new Date(currentYear, currentMonth + 1, 0);
-        return {
-          startDate: monthStart.toISOString().split('T')[0],
-          endDate: monthEnd.toISOString().split('T')[0],
-        };
-
-      case PeriodType.QUARTERLY:
-        if (!selectedQuarter || !selectedYear) {
-          const quarter = Math.floor(now.getMonth() / 3);
-          const quarterStart = new Date(now.getFullYear(), quarter * 3, 1);
-          const quarterEnd = new Date(now.getFullYear(), (quarter + 1) * 3, 0);
-          return {
-            startDate: quarterStart.toISOString().split('T')[0],
-            endDate: quarterEnd.toISOString().split('T')[0],
-          };
-        }
-        const quarter = selectedQuarter === 'Q1' ? 0 : selectedQuarter === 'Q2' ? 3 : selectedQuarter === 'Q3' ? 6 : 9;
-        const qStart = new Date(currentYear, quarter, 1);
-        const qEnd = new Date(currentYear, quarter + 3, 0);
-        return {
-          startDate: qStart.toISOString().split('T')[0],
-          endDate: qEnd.toISOString().split('T')[0],
-        };
-
-      case PeriodType.YTD:
-        const ytdStart = new Date(currentYear, 0, 1);
-        const ytdEnd = currentYear < now.getFullYear()
-          ? new Date(currentYear, 11, 31)
-          : new Date();
-        return {
-          startDate: ytdStart.toISOString().split('T')[0],
-          endDate: ytdEnd.toISOString().split('T')[0],
-        };
-
-      case PeriodType.ANNUAL:
-        if (!selectedYear) {
-          const yearStart = new Date(now.getFullYear(), 0, 1);
-          const yearEnd = new Date(now.getFullYear(), 11, 31);
-          return {
-            startDate: yearStart.toISOString().split('T')[0],
-            endDate: yearEnd.toISOString().split('T')[0],
-          };
-        }
-        const yearStart = new Date(currentYear, 0, 1);
-        const yearEnd = new Date(currentYear, 11, 31);
-        return {
-          startDate: yearStart.toISOString().split('T')[0],
-          endDate: yearEnd.toISOString().split('T')[0],
-        };
-
-      default:
-        return { startDate: '', endDate: '' };
-    }
+    const kind =
+      period === PeriodType.WEEKLY
+        ? 'weekly'
+        : period === PeriodType.MONTHLY
+          ? 'monthly'
+          : period === PeriodType.QUARTERLY
+            ? 'quarterly'
+            : period === PeriodType.YTD
+              ? 'ytd'
+              : period === PeriodType.ANNUAL
+                ? 'annual'
+                : 'monthly';
+    return manilaPeriodDates(kind, {
+      month: selectedMonth,
+      year: selectedYear,
+      quarter: selectedQuarter,
+    });
   }, []);
 
   const handlePeriodChange = (period: PeriodType) => {

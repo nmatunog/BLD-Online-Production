@@ -21,6 +21,8 @@ import {
 import { getEventStaffAccess } from '../common/utils/event-staff-access.util';
 import { createIpRateLimiter } from '../common/utils/ip-rate-limiter';
 import { toPublicCheckInView, type PublicCheckInView } from './public-check-in.util';
+import { eventCheckInBounds } from '../common/utils/event-manila-datetime.util';
+import { manilaEndOfInput, manilaStartOfInput } from '../common/utils/manila-date.helper';
 
 /** Public check-in: 30 attempts per 60s per IP. In-memory, per process/instance. */
 const PUBLIC_CHECK_IN_MAX_PER_WINDOW = 30;
@@ -109,28 +111,16 @@ export class AttendanceService {
       });
     }
 
-    // Check if event is ongoing or upcoming
     const now = new Date();
-    const eventStartDate = new Date(event.startDate);
-    const eventEndDate = new Date(event.endDate);
-
-    // Interpret event date+time as Asia/Manila (UTC+8) so server timezone doesn't block check-in
-    const MANILA_OFFSET_MS = 8 * 60 * 60 * 1000;
-    const toManilaAsUtc = (d: Date, hours: number, minutes: number) =>
-      new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), hours, minutes, 0) - MANILA_OFFSET_MS);
-
-    const [startHours, startMinutes] = event.startTime
-      ? (event.startTime.split(':').map((p, i) => (i === 0 ? parseInt(p, 10) : parseInt(p || '0', 10))) as [number, number])
-      : [0, 0];
-    const actualEventStartDateTime = toManilaAsUtc(eventStartDate, startHours, startMinutes);
-
-    const [endHours, endMinutes] = event.endTime
-      ? (event.endTime.split(':').map((p, i) => (i === 0 ? parseInt(p, 10) : parseInt(p || '0', 10))) as [number, number])
-      : [23, 59];
-    const actualEventEndDateTime = toManilaAsUtc(eventEndDate, endHours, endMinutes);
-
-    // Calculate 2 hours before event start
-    const twoHoursBeforeStart = new Date(actualEventStartDateTime.getTime() - 2 * 60 * 60 * 1000);
+    const bounds = eventCheckInBounds({
+      startDate: new Date(event.startDate),
+      endDate: new Date(event.endDate),
+      startTime: event.startTime,
+      endTime: event.endTime || '23:59',
+    });
+    const actualEventStartDateTime = bounds.start;
+    const actualEventEndDateTime = bounds.end;
+    const twoHoursBeforeStart = bounds.twoHoursBeforeStart;
 
     // Recurring events (e.g. Community Worship) allow check-in within 7 days after event end
     const recurringCategories = ['Community Worship', 'Word Sharing Circle'];
@@ -139,8 +129,7 @@ export class AttendanceService {
       (recurringCategories.includes(event.category) ||
         ['Corporate Worship', 'Corporate Worship (Weekly Recurring)'].includes(event.category));
     const isRecurring = event.isRecurring === true || categoryRecurring === true;
-    const MS_7_DAYS = 7 * 24 * 60 * 60 * 1000;
-    const sevenDaysAfterEnd = new Date(actualEventEndDateTime.getTime() + MS_7_DAYS);
+    const sevenDaysAfterEnd = bounds.sevenDaysAfterEnd;
 
     // Check if trying to check in too early (more than 2 hours before start) — skip for past recurring within window
     const isCompletedRecurringWithinWindow =
@@ -327,10 +316,10 @@ export class AttendanceService {
     if (query.dateFrom || query.dateTo) {
       where.checkInTime = {};
       if (query.dateFrom) {
-        where.checkInTime.gte = new Date(query.dateFrom);
+        where.checkInTime.gte = manilaStartOfInput(query.dateFrom);
       }
       if (query.dateTo) {
-        where.checkInTime.lte = new Date(query.dateTo);
+        where.checkInTime.lte = manilaEndOfInput(query.dateTo);
       }
     }
 

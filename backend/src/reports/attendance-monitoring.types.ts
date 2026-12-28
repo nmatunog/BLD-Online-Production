@@ -15,12 +15,20 @@ export interface YtdBlock {
   pct: number | null;
 }
 
+export interface MemberMonthBreakdown {
+  month: number;
+  cw: AttendanceBlock;
+  wsc: AttendanceBlock;
+}
+
 export interface AttendanceMonitoringMemberRow {
   id: string;
   name: string;
   firstName: string;
   lastName: string;
   ministry: string | null;
+  encounterType: string | null;
+  classNumber: number | null;
   attendanceStartDate: string | null;
   effectiveCommunityStart: string;
   joinedMinistryOn: string | null;
@@ -30,6 +38,7 @@ export interface AttendanceMonitoringMemberRow {
   ytdCw: YtdBlock;
   ytdWsc: YtdBlock;
   needsFollowUp: boolean;
+  months: MemberMonthBreakdown[];
 }
 
 export interface AttendanceMonitoringGroup {
@@ -58,6 +67,9 @@ export interface AttendanceMonitoringReport {
   year: number;
   month: number | null;
   ministry: string | null;
+  encounterType: string | null;
+  classNumber: number | null;
+  groupBy: 'ministry' | 'encounterClass';
   timezone: 'Asia/Manila';
   generatedAt: string;
   summary: AttendanceMonitoringSummary;

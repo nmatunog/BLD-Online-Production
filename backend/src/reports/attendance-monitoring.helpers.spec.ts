@@ -3,12 +3,17 @@ import { buildManilaDateTime, getManilaDateParts } from '../common/utils/manila-
 import {
   attendancePct,
   averagePct,
+  compareEncounterClasses,
   countAttendedHeld,
   countAttendedHeldFromEvents,
   countWscWithCarryover,
   countYtdWscAcrossMinistries,
+  encounterClassLabel,
   eventsInManilaMonth,
   formatMemberReportName,
+  csvCell,
+  gridPctCell,
+  gridWeekMark,
   isSessionHeld,
   mapMonthWeekSlots,
   memberMinistryNote,
@@ -418,6 +423,42 @@ describe('attendance-monitoring helpers', () => {
       expect(
         resolveAttendanceMonitoringMinistry({ role: 'MINISTRY_COORDINATOR' }, 'Music Ministry'),
       ).toEqual({ ministry: null, forbidden: true });
+    });
+  });
+
+  describe('encounter class grouping', () => {
+    it('labels ME 18 and sorts by type then class number', () => {
+      expect(encounterClassLabel('ME', 18)).toBe('ME 18');
+      expect(encounterClassLabel(null, 18)).toBe('Unassigned');
+      expect(compareEncounterClasses('ME 18', 'ME 45')).toBeLessThan(0);
+      expect(compareEncounterClasses('ME 45', 'SE 1')).toBeLessThan(0);
+      expect(compareEncounterClasses('Unassigned', 'ME 18')).toBeGreaterThan(0);
+    });
+  });
+
+  describe('grid cells', () => {
+    it('uses ticks, en-dash, blank marks, and n/a for a zero denominator', () => {
+      expect(gridWeekMark('attended')).toBe('✓');
+      expect(gridWeekMark('absent')).toBe('–');
+      expect(gridWeekMark('cancelled')).toBe('');
+      expect(gridWeekMark('n/a')).toBe('');
+      expect(gridWeekMark('not_yet_member')).toBe('');
+      expect(gridPctCell(null)).toBe('n/a');
+      expect(gridPctCell(0)).toBe('0');
+      expect(gridPctCell(67)).toBe('67');
+    });
+
+    it('neutralizes CSV formula prefixes without changing en-dash week ticks', () => {
+      expect(csvCell('=HYPERLINK("http://x","click")')).toBe('"\'=HYPERLINK(""http://x"",""click"")"');
+      expect(csvCell('+63917')).toBe("'+63917");
+      expect(csvCell('-1')).toBe("'-1");
+      expect(csvCell('@SUM(A1)')).toBe("'@SUM(A1)");
+      expect(csvCell('\tcmd')).toBe("'\tcmd");
+      expect(csvCell('\r=cmd')).toBe('"\'\r=cmd"');
+      expect(csvCell(' =1+1')).toBe("' =1+1");
+      expect(csvCell(gridWeekMark('absent'))).toBe('–');
+      expect(csvCell('Santos')).toBe('Santos');
+      expect(csvCell('Dela Cruz, Jr.')).toBe('"Dela Cruz, Jr."');
     });
   });
 });
