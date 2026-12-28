@@ -144,8 +144,8 @@ export function parseAuthError(error: unknown): ParsedError {
       lowerMessage.includes('wrong'))
   ) {
     return {
-      title: 'Incorrect Password',
-      message: 'The password you entered is incorrect. Please try again or use "Forgot Password" to reset it.',
+      title: 'Could not sign in',
+      message: 'Email/mobile or password is wrong. Try again, or tap Forgot password.',
       type: 'password',
     };
   }
@@ -170,8 +170,8 @@ export function parseAuthError(error: unknown): ParsedError {
     (statusCode === 401 && lowerMessage.includes('credentials'))
   ) {
     return {
-      title: 'Login Failed',
-      message: 'Invalid email/mobile number or password. Please check your credentials and try again.',
+      title: 'Could not sign in',
+      message: 'Email/mobile or password is wrong. Try again, or tap Forgot password.',
       type: 'validation',
     };
   }

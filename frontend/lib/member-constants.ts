@@ -95,7 +95,7 @@ export const USER_ROLES = [
   { value: 'CLASS_SHEPHERD', label: 'Class Shepherd' },
   { value: 'MINISTRY_COORDINATOR', label: 'Ministry Coordinator' },
   { value: 'DCS', label: 'DCS' },
-  { value: 'ADMINISTRATOR', label: 'Administrator' },
+  { value: 'ADMINISTRATOR', label: 'Admin' },
   { value: 'SUPER_USER', label: 'Super User' },
 ] as const;
 

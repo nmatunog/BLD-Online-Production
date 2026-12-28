@@ -3,6 +3,8 @@
 import { Loader2 } from 'lucide-react';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 
+/** Slim top bar + Menu drawer live in DashboardHeader (same on phone and computer). */
+
 function DashboardAuthGate({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   if (loading || !user) {

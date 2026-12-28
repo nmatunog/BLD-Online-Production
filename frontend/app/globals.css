@@ -52,10 +52,13 @@
   body {
     background-color: hsl(var(--background));
     color: hsl(var(--foreground));
+    /* Portal body text is 18px. ID cards / print use pt/mm and stay unchanged. */
+    font-size: 1.125rem;
   }
 }
 
-.checkin-screen {
+.checkin-screen,
+.bld-screen {
   font-size: 1.125rem;
   color: #111827;
 }
@@ -90,6 +93,7 @@
 
   body {
     background: white !important;
+    font-size: 16px !important;
   }
 
   .print-view-container {

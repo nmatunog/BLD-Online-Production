@@ -6,8 +6,11 @@ export default defineConfig({
   plugins: [react()],
   test: {
     environment: 'node',
-    include: ['lib/**/*.test.ts', 'services/**/*.test.ts', 'components/**/*.test.tsx'],
-    environmentMatchGlobs: [['components/**/*.test.tsx', 'jsdom']],
+    include: ['lib/**/*.test.ts', 'services/**/*.test.ts', 'components/**/*.test.tsx', 'app/**/*.test.tsx'],
+    environmentMatchGlobs: [
+      ['components/**/*.test.tsx', 'jsdom'],
+      ['app/**/*.test.tsx', 'jsdom'],
+    ],
     setupFiles: ['./vitest.setup.ts'],
   },
   resolve: {

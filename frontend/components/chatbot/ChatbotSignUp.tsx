@@ -40,10 +40,12 @@ export interface ChatbotSignUpHandle {
 interface ChatbotSignUpProps {
   onClose?: () => void;
   onSuccess?: (data: unknown) => void;
+  /** When true, only the parent (e.g. login's "Need help?") opens the assistant. */
+  hideLauncher?: boolean;
 }
 
 const ChatbotSignUp = forwardRef<ChatbotSignUpHandle, ChatbotSignUpProps>(
-  ({ onClose, onSuccess }, ref) => {
+  ({ onClose, onSuccess, hideLauncher = false }, ref) => {
   const router = useRouter();
   const [messages, setMessages] = useState<Array<{ role: 'user' | 'bot'; content: string; timestamp: Date }>>([]);
   const [isOpen, setIsOpen] = useState(false);
@@ -428,6 +430,7 @@ const ChatbotSignUp = forwardRef<ChatbotSignUpHandle, ChatbotSignUpProps>(
         : null;
 
   if (!isOpen) {
+    if (hideLauncher) return null;
     return (
       <div className="fixed bottom-6 right-6 z-50">
         <Button

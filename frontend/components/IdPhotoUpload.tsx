@@ -1071,21 +1071,23 @@ export function IdPhotoUpload({
           <button
             type="button"
             onClick={clearPhoto}
-            className="absolute -top-2 -right-2 w-8 h-8 bg-red-500 text-white rounded-full flex items-center justify-center hover:bg-red-600"
+            className="absolute -top-2 -right-2 min-h-12 min-w-12 bg-red-500 text-white rounded-full flex items-center justify-center hover:bg-red-600"
             aria-label={required ? 'Retake photo' : 'Remove photo'}
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
         </div>
       )}
 
-      <PhotoCaptureChecklist />
+      {flow !== 'signup' && <PhotoCaptureChecklist />}
 
-      <p className="text-sm text-gray-600">
-        {required
-          ? 'A face photo is required for the ID database and your Community ID card.'
-          : 'Take or upload a face photo for your Community ID.'}
-      </p>
+      {flow !== 'signup' && (
+        <p className="text-base text-gray-600">
+          {required
+            ? 'A face photo is required for the ID database and your Community ID card.'
+            : 'Take or upload a face photo for your Community ID.'}
+        </p>
+      )}
 
       <div className="grid grid-cols-2 gap-3">
         <Button
@@ -1096,7 +1098,7 @@ export function IdPhotoUpload({
           onClick={startCamera}
         >
           <Camera className="w-8 h-8" style={{ color: accentColor }} />
-          <span className="text-sm font-semibold">Take photo</span>
+          <span className="text-base font-semibold">Take photo</span>
         </Button>
         <Button
           type="button"
@@ -1106,7 +1108,7 @@ export function IdPhotoUpload({
           onClick={() => fileInputRef.current?.click()}
         >
           <Upload className="w-8 h-8" style={{ color: accentColor }} />
-          <span className="text-sm font-semibold">Upload photo</span>
+          <span className="text-base font-semibold">Choose photo</span>
         </Button>
       </div>
 
