@@ -52,7 +52,7 @@ const BLD = {
   ink: '#1A1A1A',
 } as const;
 
-const STEPS = ['Your name', 'Encounter', 'ID Photo', 'Blood Type'] as const;
+const STEPS = ['Your name', 'Your encounter', 'ID photo', 'Blood type'] as const;
 
 /**
  * Signup asks only for what the Community ID needs (name, nickname, encounter, class,
@@ -853,7 +853,7 @@ function SignupForm() {
                   inputMode="tel"
                   maxLength={11}
                 />
-                <p className="mt-1 text-sm text-gray-500">
+                <p className="mt-1 text-base text-gray-600">
                   Format: 09 followed by 9 digits. This will be your login ID.
                 </p>
               </div>
@@ -880,7 +880,7 @@ function SignupForm() {
                   {showPassword ? 'Hide' : 'Show'}
                 </button>
               </div>
-              <p className="mt-1 text-sm text-gray-500">
+              <p className="mt-1 text-base text-gray-600">
                 {loginPassword.trim()
                   ? needsPhone ? 'Password is optional' : 'You can change this later via Forgot Password'
                   : 'Skip password now and set it later via Forgot Password'}
@@ -911,7 +911,7 @@ function SignupForm() {
             )}
           </div>
 
-          <p className="text-center text-sm text-gray-600 mt-4">
+          <p className="text-center text-base text-gray-600 mt-4">
             {needsPhone
               ? 'Mobile number is required. Password can be set later via Forgot Password.'
               : 'You can set a password later. Your Community ID is ready for attendance and QR check-in.'}
@@ -992,7 +992,7 @@ function SignupForm() {
 
         {/* Device memory status */}
         <div className="mb-4 p-3 rounded-lg bg-blue-50 border border-blue-200">
-          <p className="text-sm text-blue-800 text-center">
+          <p className="text-base text-blue-800 text-center">
             {deviceMemory.getDisplayText()}
             {' · '}
             <button
@@ -1018,7 +1018,7 @@ function SignupForm() {
                 <p className="text-base font-semibold text-[#A80006] mb-2">
                   Profile Incomplete
                 </p>
-                <p className="text-sm text-gray-700">
+                <p className="text-base text-gray-700">
                   We still need: <strong>{profileGaps.join(', ')}</strong>
                 </p>
               </div>
@@ -1059,7 +1059,7 @@ function SignupForm() {
                 maxLength={60}
               />
               {!nickname.trim() && (
-                <p className="mt-1 text-sm font-semibold text-[#A80006]">Nickname is required.</p>
+                <p className="mt-1 text-base font-semibold text-[#A80006]">Nickname is required.</p>
               )}
             </div>
             <div>
@@ -1094,7 +1094,7 @@ function SignupForm() {
                 onChange={(e) => setClassNumber(e.target.value.replace(/\D/g, ''))}
               />
             </div>
-            <p className="text-sm text-gray-500">
+            <p className="text-base text-gray-600">
               Saving updates your name details. Community ID stays the same.
             </p>
             <IdPhotoUpload
@@ -1199,40 +1199,30 @@ function SignupForm() {
       <div className="h-1.5 w-full absolute top-0 left-0 right-0 bg-[#D00008]" />
 
       <div className="text-center mb-5 pt-2">
-        <BrandLogo size={96} />
-        <h1 className="text-2xl sm:text-3xl font-bold text-[#D00008] leading-tight mt-3">
-          Initial Signup Form
+        <BrandLogo size={72} />
+        <h1 className="text-[1.75rem] sm:text-[2rem] font-bold text-[#D00008] leading-tight mt-3">
+          Sign up
         </h1>
-        <p className="text-base sm:text-lg text-gray-700 mt-2">
-          BLD Cebu Community Online Portal
-        </p>
-        <p className="text-base text-gray-600 mt-1">
-          Get your Community ID — no password needed
-        </p>
+        <p className="text-lg text-gray-700 mt-2">Get your Community ID</p>
       </div>
 
-      <div className="flex flex-wrap justify-center gap-2 sm:gap-3 mb-6">
-        {STEPS.map((label, i) => (
+      <div className="mb-6">
+        <p className="text-lg font-semibold text-gray-900">
+          Step {step + 1} of {STEPS.length} — {STEPS[step]}
+        </p>
+        <div
+          className="mt-2 h-2 w-full overflow-hidden rounded-full bg-gray-200"
+          role="progressbar"
+          aria-valuemin={1}
+          aria-valuemax={STEPS.length}
+          aria-valuenow={step + 1}
+          aria-label={`Step ${step + 1} of ${STEPS.length}`}
+        >
           <div
-            key={label}
-            className={`flex items-center gap-2 text-base font-semibold px-3 py-2 rounded-full ${
-              i === step
-                ? 'bg-[#FCE8E9] text-[#A80006]'
-                : i < step
-                  ? 'bg-[#FCE8E9]/70 text-[#D00008]'
-                  : 'bg-gray-100 text-gray-400'
-            }`}
-          >
-            <span
-              className={`inline-flex h-7 w-7 items-center justify-center rounded-full text-sm ${
-                i === step ? 'bg-[#D00008] text-white' : 'bg-white/80'
-              }`}
-            >
-              {i + 1}
-            </span>
-            <span>{label}</span>
-          </div>
-        ))}
+            className="h-full rounded-full bg-[#D00008] transition-all"
+            style={{ width: `${((step + 1) / STEPS.length) * 100}%` }}
+          />
+        </div>
       </div>
 
       {step === 0 && (
@@ -1252,7 +1242,7 @@ function SignupForm() {
             />
             {showSuggestions && suggestions.length > 0 && (
               <div className="absolute z-20 left-0 right-0 mt-1 max-h-56 overflow-y-auto rounded-xl border-2 border-[#D00008]/30 bg-white shadow-lg">
-                <p className="px-3 py-2 text-sm font-semibold text-[#A80006] bg-[#FCE8E9]">
+                <p className="px-3 py-2 text-base font-semibold text-[#A80006] bg-[#FCE8E9]">
                   Possible matches — tap if this is you
                 </p>
                 {suggestions.map((s) => (
@@ -1266,7 +1256,7 @@ function SignupForm() {
                       {s.lastName}, {s.firstName}
                       {s.nickname ? ` (“${s.nickname}”)` : ''}
                     </span>
-                    <span className="block text-sm text-gray-500">
+                    <span className="block text-base text-gray-600">
                       {s.encounterType} {s.classNumber} · {s.communityId}
                     </span>
                   </button>
@@ -1274,7 +1264,7 @@ function SignupForm() {
               </div>
             )}
             {lastName.trim().length > 0 && lastName.trim().length < 3 && (
-              <p className="mt-1 text-sm text-gray-500">
+              <p className="mt-1 text-base text-gray-600">
                 Type 3+ letters to look for existing members
               </p>
             )}
@@ -1294,7 +1284,7 @@ function SignupForm() {
           </div>
           <div>
             <Label htmlFor="nickname" className={labelClass}>
-              Nickname
+              Nickname <span className="text-[#D00008]">*</span>
             </Label>
             <Input
               id="nickname"
@@ -1307,7 +1297,7 @@ function SignupForm() {
               aria-required="true"
               maxLength={60}
             />
-            <p className="mt-1 text-sm text-gray-600">Required. What friends call you.</p>
+            <p className="mt-1 text-base text-gray-600">Required. What friends call you.</p>
           </div>
         </div>
       )}
@@ -1361,7 +1351,7 @@ function SignupForm() {
               onChange={(e) => setSignupPhone(e.target.value.replace(/\D/g, ''))}
               maxLength={11}
             />
-            <p className="text-sm text-gray-500 mt-1">
+            <p className="text-base text-gray-600 mt-1">
               Format: 09 followed by 9 digits. This will be your login ID.
             </p>
           </div>
@@ -1375,14 +1365,17 @@ function SignupForm() {
         <div className="space-y-4">
           {profileGaps.includes('ID photo') && (
             <div className="mb-4 rounded-xl border-2 border-[#D00008]/30 bg-[#FCE8E9] p-4">
-              <p className="text-base font-semibold text-[#A80006] mb-2">
-                ID Photo Required
+              <p className="text-lg font-semibold text-[#A80006] mb-2">
+                ID photo required
               </p>
-              <p className="text-sm text-gray-700">
-                Your profile is missing an ID photo. Please take or upload a photo with a <strong>plain light or white wall background</strong>. This photo will appear on your Community ID card.
+              <p className="text-base text-gray-700">
+                Your profile is missing an ID photo. Please add one to continue.
               </p>
             </div>
           )}
+          <p className="text-base text-gray-700">
+            Take a clear photo facing the camera, plain background
+          </p>
           <IdPhotoUpload
             onPhotoProcessed={setIdPhoto}
             currentPhoto={idPhoto}
@@ -1390,11 +1383,6 @@ function SignupForm() {
             required
             flow="signup"
           />
-          {!idPhoto && (
-            <p className="text-sm text-[#D00008]">
-              Take or upload a photo to continue. Use a plain light or white wall background for best results.
-            </p>
-          )}
         </div>
       )}
 
@@ -1405,7 +1393,7 @@ function SignupForm() {
               Blood Type{' '}
               <span className="text-gray-500 font-normal">(optional)</span>
             </Label>
-            <p className="text-sm text-gray-600 mt-1 mb-3">
+            <p className="text-base text-gray-600 mt-1 mb-3">
               Shown on the back of your Community ID with the QR code. Skip if you don&apos;t know.
             </p>
             <Select
@@ -1444,7 +1432,7 @@ function SignupForm() {
         {step === 0 ? (
           <Button
             type="button"
-            className={`ml-auto ${primaryBtn}`}
+            className={`ml-auto w-full ${primaryBtn}`}
             disabled={!canContinueStep0}
             onClick={() => setStep(1)}
           >
@@ -1454,7 +1442,7 @@ function SignupForm() {
         ) : step === 1 ? (
           <Button
             type="button"
-            className={`ml-auto ${primaryBtn}`}
+            className={`ml-auto flex-1 ${primaryBtn}`}
             disabled={!canSubmitNew}
             onClick={() => setStep(2)}
           >
@@ -1464,7 +1452,7 @@ function SignupForm() {
         ) : step === 2 ? (
           <Button
             type="button"
-            className={`ml-auto ${primaryBtn}`}
+            className={`ml-auto flex-1 ${primaryBtn}`}
             disabled={!canSubmitNew || !hasIdPhoto}
             onClick={() => setStep(3)}
           >
@@ -1491,15 +1479,18 @@ function SignupForm() {
               disabled={isLoading || !canSubmitNew || !hasIdPhoto}
               onClick={() => void handleSubmit()}
             >
-              {isLoading ? 'Saving…' : 'Get Community ID'}
+              {isLoading ? 'Saving…' : 'Finish'}
             </Button>
           </>
         )}
       </div>
 
-      <p className="text-center text-base text-gray-600 mt-6 leading-relaxed">
+      <p className="mt-6 flex flex-wrap items-center justify-center gap-x-1 text-lg leading-relaxed text-gray-700">
         Already have an account?{' '}
-        <Link href="/login" className="font-semibold text-[#D00008] hover:underline">
+        <Link
+          href="/login"
+          className="inline-flex min-h-12 items-center font-semibold text-[#D00008] hover:underline"
+        >
           Sign in
         </Link>
       </p>

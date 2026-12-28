@@ -12,7 +12,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '@/components/ui/sheet';
-import { isNavItemActive, type DashboardNavItem } from '@/lib/nav-items';
+import { formatRoleName, isNavItemActive, type DashboardNavItem } from '@/lib/nav-items';
 import { cn } from '@/lib/utils';
 
 export interface MobileNavDrawerItem extends DashboardNavItem {
@@ -70,7 +70,7 @@ export function MobileNavDrawer({
               <SheetTitle className="checkin-break text-[1.375rem] font-bold text-gray-900">Menu</SheetTitle>
               <SheetDescription className="checkin-break mt-1 text-[1.125rem] font-medium text-gray-800">
                 {displayName}
-                {role ? ` · ${role}` : ''}
+                {role ? ` · ${formatRoleName(role)}` : ''}
               </SheetDescription>
               {communityId ? (
                 <p className="checkin-break mt-1 text-[1.125rem] font-mono font-semibold text-gray-900">

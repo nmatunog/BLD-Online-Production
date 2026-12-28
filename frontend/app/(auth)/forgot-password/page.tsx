@@ -5,12 +5,12 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import Link from 'next/link';
-import { User, Phone, Hash, ArrowLeft, ArrowRight, Loader2, Lock, Eye, EyeOff, CheckCircle } from 'lucide-react';
+import Image from 'next/image';
+import { ArrowLeft, Loader2, CheckCircle } from 'lucide-react';
 import { authService } from '@/services/auth.service';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { toast } from 'sonner';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { normalizePhoneNumber } from '@/utils/phone.util';
@@ -35,6 +35,10 @@ const setPasswordSchema = z
 
 type VerifyIdentityValues = z.infer<typeof verifyIdentitySchema>;
 type SetPasswordValues = z.infer<typeof setPasswordSchema>;
+
+const fieldClass = 'h-12 min-h-12 text-lg';
+const primaryBtn =
+  'h-14 min-h-14 w-full text-xl font-semibold bg-rose-700 hover:bg-rose-800 text-white';
 
 export default function ForgotPasswordPage() {
   const [isVerifying, setIsVerifying] = useState(false);
@@ -92,13 +96,13 @@ export default function ForgotPasswordPage() {
           description: 'Enter your new password below.',
         });
       } else {
-        toast.error('Verification failed', {
-          description: 'Could not verify identity. Please check your details and try again.',
+        toast.error('Could not verify', {
+          description: 'Check your last name, mobile number, and encounter number, then try again.',
         });
       }
     } catch (error: unknown) {
-      const errorMessage = error instanceof Error ? error.message : 'Failed to verify identity';
-      toast.error('Error', {
+      const errorMessage = error instanceof Error ? error.message : 'Could not verify. Please try again.';
+      toast.error('Could not verify', {
         description: errorMessage,
       });
     } finally {
@@ -115,12 +119,12 @@ export default function ForgotPasswordPage() {
         password: data.password,
       });
       setIsSuccess(true);
-      toast.success('Password updated', {
-        description: 'You can now log in with your new password.',
+      toast.success('Password saved', {
+        description: 'You can now sign in with your new password.',
       });
     } catch (error: unknown) {
-      const errorMessage = error instanceof Error ? error.message : 'Failed to reset password';
-      toast.error('Error', {
+      const errorMessage = error instanceof Error ? error.message : 'Could not save the new password.';
+      toast.error('Could not save password', {
         description: errorMessage,
       });
     } finally {
@@ -129,207 +133,190 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-purple-50 via-white to-purple-50 p-4">
+    <div className="relative flex min-h-screen flex-col items-center justify-center bg-slate-50 p-4">
       <div className="absolute top-4 right-4">
         <ThemeToggle />
       </div>
 
-      <Card className="w-full max-w-md shadow-xl border-2 border-purple-100">
-        <CardHeader className="space-y-1 text-center">
-          <CardTitle className="text-3xl font-bold bg-gradient-to-r from-purple-600 to-purple-800 bg-clip-text text-transparent">
-            Forgot Password
-          </CardTitle>
-          <CardDescription className="text-lg">
+      <div className="w-full max-w-md rounded-3xl border border-slate-100 bg-white p-6 shadow-xl shadow-slate-200/60 sm:p-8">
+        <div className="mb-6 text-center">
+          <Image
+            src="/bld-logo.png"
+            alt="BLD Cebu"
+            width={64}
+            height={64}
+            className="mx-auto object-contain"
+          />
+          <h1 className="mt-4 text-[1.75rem] font-bold text-slate-900 md:text-[2rem]">
+            Forgot password
+          </h1>
+          <p className="mt-2 text-lg text-slate-600">
             {isSuccess
-              ? 'Password reset complete'
+              ? 'Your password has been saved'
               : verifiedToken
-                ? 'Set your new password'
-                : 'Verify using last name, mobile number, and encounter number'}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {isSuccess ? (
-            <div className="space-y-6 text-center">
-              <div className="w-16 h-16 mx-auto bg-green-100 rounded-full flex items-center justify-center">
-                <CheckCircle className="w-8 h-8 text-green-600" />
-              </div>
-              <div>
-                <h3 className="text-xl font-semibold text-gray-900 mb-2">Password changed successfully</h3>
-                <p className="text-sm text-gray-600">Please sign in using your new password.</p>
-              </div>
-              <Link href="/login">
-                <Button className="w-full">Go to Login</Button>
+                ? 'Choose a new password'
+                : 'Confirm it is you, then set a new password'}
+          </p>
+        </div>
+
+        {isSuccess ? (
+          <div className="space-y-6 text-center">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-green-100">
+              <CheckCircle className="h-8 w-8 text-green-700" />
+            </div>
+            <p className="text-lg text-slate-700">Please sign in using your new password.</p>
+            <Link href="/login">
+              <Button className={primaryBtn}>Back to sign in</Button>
+            </Link>
+          </div>
+        ) : !verifiedToken ? (
+          <form onSubmit={handleSubmit(onVerifyIdentity)} className="space-y-5">
+            <div className="space-y-2">
+              <Label htmlFor="lastName">Last name</Label>
+              <Input
+                id="lastName"
+                type="text"
+                placeholder="Your last name"
+                className={fieldClass}
+                {...register('lastName')}
+                disabled={isVerifying}
+              />
+              {errors.lastName && <p className="text-base text-red-700">{errors.lastName.message}</p>}
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="phone">Mobile number</Label>
+              <Input
+                id="phone"
+                type="tel"
+                placeholder="09XXXXXXXXX"
+                className={fieldClass}
+                {...register('phone')}
+                disabled={isVerifying}
+              />
+              {errors.phone && <p className="text-base text-red-700">{errors.phone.message}</p>}
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="encounterNumber">Encounter number</Label>
+              <Input
+                id="encounterNumber"
+                type="text"
+                placeholder="e.g. 18 or 101"
+                className={fieldClass}
+                {...register('encounterNumber')}
+                disabled={isVerifying}
+              />
+              {errors.encounterNumber && (
+                <p className="text-base text-red-700">{errors.encounterNumber.message}</p>
+              )}
+            </div>
+
+            <Button type="submit" className={primaryBtn} disabled={isVerifying}>
+              {isVerifying ? (
+                <>
+                  <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+                  Checking…
+                </>
+              ) : (
+                'Continue'
+              )}
+            </Button>
+
+            <div className="text-center">
+              <Link
+                href="/login"
+                className="inline-flex min-h-12 items-center text-lg font-semibold text-rose-800 hover:underline"
+              >
+                <ArrowLeft className="mr-1 h-5 w-5" />
+                Back to sign in
               </Link>
             </div>
-          ) : !verifiedToken ? (
-            <form onSubmit={handleSubmit(onVerifyIdentity)} className="space-y-6">
-              <div className="space-y-2">
-                <Label htmlFor="lastName" className="text-base font-semibold">Last Name</Label>
-                <div className="relative">
-                  <User className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-                  <Input
-                    id="lastName"
-                    type="text"
-                    placeholder="Your last name"
-                    className="pl-10 h-12 text-lg"
-                    {...register('lastName')}
-                    disabled={isVerifying}
-                  />
-                </div>
-                {errors.lastName && <p className="text-sm text-red-600">{errors.lastName.message}</p>}
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="phone" className="text-base font-semibold">Mobile Number</Label>
-                <div className="relative">
-                  <Phone className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-                  <Input
-                    id="phone"
-                    type="tel"
-                    placeholder="09XXXXXXXXX"
-                    className="pl-10 h-12 text-lg"
-                    {...register('phone')}
-                    disabled={isVerifying}
-                  />
-                </div>
-                {errors.phone && <p className="text-sm text-red-600">{errors.phone.message}</p>}
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="encounterNumber" className="text-base font-semibold">Encounter Number</Label>
-                <div className="relative">
-                  <Hash className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-                  <Input
-                    id="encounterNumber"
-                    type="text"
-                    placeholder="e.g. 18 or 101"
-                    className="pl-10 h-12 text-lg"
-                    {...register('encounterNumber')}
-                    disabled={isVerifying}
-                  />
-                </div>
-                {errors.encounterNumber && <p className="text-sm text-red-600">{errors.encounterNumber.message}</p>}
-              </div>
-
-              <Button
-                type="submit"
-                className="w-full h-12 text-lg font-semibold bg-gradient-to-r from-purple-600 to-purple-700 hover:from-purple-700 hover:to-purple-800 text-white shadow-lg"
-                disabled={isVerifying}
-              >
-                {isVerifying ? (
-                  <>
-                    <Loader2 className="w-5 h-5 mr-2 animate-spin" />
-                    Verifying...
-                  </>
-                ) : (
-                  <>
-                    Verify Identity
-                    <ArrowRight className="w-5 h-5 ml-2" />
-                  </>
-                )}
-              </Button>
-
-              <div className="text-center">
-                <Link
-                  href="/login"
-                  className="text-sm text-purple-600 hover:text-purple-800 hover:underline inline-flex items-center"
+          </form>
+        ) : (
+          <form onSubmit={handleSubmitPassword(onResetPassword)} className="space-y-5">
+            <div className="space-y-2">
+              <Label htmlFor="password">New password</Label>
+              <div className="relative">
+                <Input
+                  id="password"
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder="Enter new password"
+                  className={`${fieldClass} pr-24`}
+                  {...registerPassword('password')}
+                  disabled={isResetting}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute right-2 top-1/2 inline-flex min-h-12 min-w-12 -translate-y-1/2 items-center justify-center px-3 text-lg font-semibold text-rose-800 hover:underline"
                 >
-                  <ArrowLeft className="w-4 h-4 mr-1" />
-                  Back to Login
-                </Link>
+                  {showPassword ? 'Hide' : 'Show'}
+                </button>
               </div>
-            </form>
-          ) : (
-            <form onSubmit={handleSubmitPassword(onResetPassword)} className="space-y-6">
-              <div className="space-y-2">
-                <Label htmlFor="password" className="text-base font-semibold">New Password</Label>
-                <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-                  <Input
-                    id="password"
-                    type={showPassword ? 'text' : 'password'}
-                    placeholder="Enter new password"
-                    className="pl-10 pr-10 h-12 text-lg"
-                    {...registerPassword('password')}
-                    disabled={isResetting}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((v) => !v)}
-                    className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                  >
-                    {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                  </button>
-                </div>
-                {passwordErrors.password && <p className="text-sm text-red-600">{passwordErrors.password.message}</p>}
-              </div>
+              {passwordErrors.password && (
+                <p className="text-base text-red-700">{passwordErrors.password.message}</p>
+              )}
+            </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="confirmPassword" className="text-base font-semibold">Confirm Password</Label>
-                <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-                  <Input
-                    id="confirmPassword"
-                    type={showConfirmPassword ? 'text' : 'password'}
-                    placeholder="Confirm new password"
-                    className="pl-10 pr-10 h-12 text-lg"
-                    {...registerPassword('confirmPassword')}
-                    disabled={isResetting}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowConfirmPassword((v) => !v)}
-                    className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                  >
-                    {showConfirmPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                  </button>
-                </div>
-                {passwordErrors.confirmPassword && (
-                  <p className="text-sm text-red-600">{passwordErrors.confirmPassword.message}</p>
-                )}
-              </div>
-
-              <Button
-                type="submit"
-                className="w-full h-12 text-lg font-semibold bg-gradient-to-r from-purple-600 to-purple-700 hover:from-purple-700 hover:to-purple-800 text-white shadow-lg"
-                disabled={isResetting}
-              >
-                {isResetting ? (
-                  <>
-                    <Loader2 className="w-5 h-5 mr-2 animate-spin" />
-                    Updating...
-                  </>
-                ) : (
-                  <>
-                    Save New Password
-                    <ArrowRight className="w-5 h-5 ml-2" />
-                  </>
-                )}
-              </Button>
-
-              <div className="space-y-3">
-                <Button
-                  onClick={() => {
-                    setVerifiedToken(null);
-                    resetPasswordForm();
-                  }}
-                  variant="outline"
-                  className="w-full"
+            <div className="space-y-2">
+              <Label htmlFor="confirmPassword">Confirm password</Label>
+              <div className="relative">
+                <Input
+                  id="confirmPassword"
+                  type={showConfirmPassword ? 'text' : 'password'}
+                  placeholder="Confirm new password"
+                  className={`${fieldClass} pr-24`}
+                  {...registerPassword('confirmPassword')}
+                  disabled={isResetting}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmPassword((v) => !v)}
+                  className="absolute right-2 top-1/2 inline-flex min-h-12 min-w-12 -translate-y-1/2 items-center justify-center px-3 text-lg font-semibold text-rose-800 hover:underline"
                 >
-                  Start Over
-                </Button>
-                <Link href="/login">
-                  <Button variant="ghost" className="w-full">
-                    <ArrowLeft className="w-4 h-4 mr-2" />
-                    Back to Login
-                  </Button>
-                </Link>
+                  {showConfirmPassword ? 'Hide' : 'Show'}
+                </button>
               </div>
-            </form>
-          )}
-        </CardContent>
-      </Card>
+              {passwordErrors.confirmPassword && (
+                <p className="text-base text-red-700">{passwordErrors.confirmPassword.message}</p>
+              )}
+            </div>
+
+            <Button type="submit" className={primaryBtn} disabled={isResetting}>
+              {isResetting ? (
+                <>
+                  <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+                  Saving…
+                </>
+              ) : (
+                'Save new password'
+              )}
+            </Button>
+
+            <div className="space-y-3">
+              <Button
+                type="button"
+                onClick={() => {
+                  setVerifiedToken(null);
+                  resetPasswordForm();
+                }}
+                variant="outline"
+                className="h-12 min-h-12 w-full text-lg"
+              >
+                Start over
+              </Button>
+              <Link
+                href="/login"
+                className="inline-flex min-h-12 w-full items-center justify-center text-lg font-semibold text-rose-800 hover:underline"
+              >
+                <ArrowLeft className="mr-1 h-5 w-5" />
+                Back to sign in
+              </Link>
+            </div>
+          </form>
+        )}
+      </div>
     </div>
   );
 }
-

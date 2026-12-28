@@ -24,8 +24,8 @@ vi.mock('next/link', () => ({
 }));
 
 const items: MobileNavDrawerItem[] = [
-  { href: '/dashboard', label: 'Dashboard', iconKey: 'home', icon: Home },
-  { href: '/checkin', label: 'Check-In', iconKey: 'checkin', icon: CheckCircle },
+  { href: '/dashboard', label: 'Home', iconKey: 'home', icon: Home },
+  { href: '/checkin', label: 'Check in', iconKey: 'checkin', icon: CheckCircle },
 ];
 
 function DrawerHarness({ startOpen = true }: { startOpen?: boolean }) {
@@ -70,8 +70,11 @@ describe('MobileNavDrawer', () => {
     );
 
     expect(screen.getByRole('dialog', { name: 'Menu' })).toBeInTheDocument();
-    const current = screen.getByRole('link', { name: 'Check-In' });
+    expect(screen.getByText('Nilo Admin · Admin')).toBeInTheDocument();
+    expect(screen.queryByText(/SUPER_USER|ADMINISTRATOR/)).not.toBeInTheDocument();
+    const current = screen.getByRole('link', { name: 'Check in' });
     expect(current).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('button', { name: 'Sign Out' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });

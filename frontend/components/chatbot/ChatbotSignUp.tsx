@@ -40,10 +40,12 @@ export interface ChatbotSignUpHandle {
 interface ChatbotSignUpProps {
   onClose?: () => void;
   onSuccess?: (data: unknown) => void;
+  /** When true, only the parent (e.g. login's "Need help?") opens the assistant. */
+  hideLauncher?: boolean;
 }
 
 const ChatbotSignUp = forwardRef<ChatbotSignUpHandle, ChatbotSignUpProps>(
-  ({ onClose, onSuccess }, ref) => {
+  ({ onClose, onSuccess, hideLauncher = false }, ref) => {
   const router = useRouter();
   const [messages, setMessages] = useState<Array<{ role: 'user' | 'bot'; content: string; timestamp: Date }>>([]);
   const [isOpen, setIsOpen] = useState(false);
@@ -428,6 +430,7 @@ const ChatbotSignUp = forwardRef<ChatbotSignUpHandle, ChatbotSignUpProps>(
         : null;
 
   if (!isOpen) {
+    if (hideLauncher) return null;
     return (
       <div className="fixed bottom-6 right-6 z-50">
         <Button
@@ -572,7 +575,7 @@ const ChatbotSignUp = forwardRef<ChatbotSignUpHandle, ChatbotSignUpProps>(
               Go to Sign In Page
               <ArrowRight className="h-6 w-6 md:h-5 md:w-5 ml-2" />
             </Button>
-            <p className="text-center text-sm md:text-xs text-gray-600 mt-2">
+            <p className="text-center text-base text-gray-600 mt-2">
               {registrationAuthMethod === 'phone' 
                 ? 'Mobile sign-in will be automatically selected'
                 : 'Email sign-in will be automatically selected'}
@@ -585,12 +588,12 @@ const ChatbotSignUp = forwardRef<ChatbotSignUpHandle, ChatbotSignUpProps>(
           <>
             {quickChips && (
               <div className="px-3 sm:px-4 pt-3 pb-2 border-t border-gray-200 bg-gradient-to-b from-slate-50 to-gray-50">
-                <p className="text-sm font-medium text-gray-800 mb-0.5">
+                <p className="text-base font-medium text-gray-800 mb-0.5">
                   {currentStep === 'collectingEncounterType'
                     ? 'Which Encounter Weekend did you attend?'
                     : 'Where was your Encounter held?'}
                 </p>
-                <p className="text-xs text-gray-600 mb-3">
+                <p className="text-base text-gray-600 mb-3">
                   Tap a button — or type your answer in the box below.
                 </p>
                 <div
@@ -619,7 +622,7 @@ const ChatbotSignUp = forwardRef<ChatbotSignUpHandle, ChatbotSignUpProps>(
                         {'short' in chip ? chip.short : chip.value}
                       </span>
                       {chip.hint ? (
-                        <span className="text-[11px] leading-snug text-gray-600 font-normal">
+                        <span className="text-base leading-snug text-gray-600 font-normal">
                           {chip.hint}
                         </span>
                       ) : null}
