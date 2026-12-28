@@ -5,8 +5,13 @@ import {
 import { PrismaService } from '../common/prisma/prisma.service';
 import { ReportQueryDto, ReportType } from './dto/report-query.dto';
 import { EventKind, EventSeriesCode, EventStatus, Prisma } from '@prisma/client';
-import { toManilaDateString } from '../common/utils/manila-date.helper';
-import { manilaMonthBounds } from '../common/utils/manila-date.helper';
+import {
+  manilaEndOfInput,
+  manilaMonthBounds,
+  manilaStartOfInput,
+  toManilaDateString,
+} from '../common/utils/manila-date.helper';
+import { UNASSIGNED_MINISTRY } from './attendance-monitoring.helpers';
 
 @Injectable()
 export class ReportsService {
@@ -35,12 +40,10 @@ export class ReportsService {
     if (query.startDate || query.endDate) {
       where.checkInTime = {};
       if (query.startDate) {
-        where.checkInTime.gte = new Date(query.startDate);
+        where.checkInTime.gte = manilaStartOfInput(query.startDate);
       }
       if (query.endDate) {
-        const endDate = new Date(query.endDate);
-        endDate.setHours(23, 59, 59, 999);
-        where.checkInTime.lte = endDate;
+        where.checkInTime.lte = manilaEndOfInput(query.endDate);
       }
     }
 
@@ -119,12 +122,10 @@ export class ReportsService {
     if (query.startDate || query.endDate) {
       where.createdAt = {};
       if (query.startDate) {
-        where.createdAt.gte = new Date(query.startDate);
+        where.createdAt.gte = manilaStartOfInput(query.startDate);
       }
       if (query.endDate) {
-        const endDate = new Date(query.endDate);
-        endDate.setHours(23, 59, 59, 999);
-        where.createdAt.lte = endDate;
+        where.createdAt.lte = manilaEndOfInput(query.endDate);
       }
     }
 
@@ -290,12 +291,10 @@ export class ReportsService {
     if (query.startDate || query.endDate) {
       where.startDate = {};
       if (query.startDate) {
-        where.startDate.gte = new Date(query.startDate);
+        where.startDate.gte = manilaStartOfInput(query.startDate);
       }
       if (query.endDate) {
-        const endDate = new Date(query.endDate);
-        endDate.setHours(23, 59, 59, 999);
-        where.startDate.lte = endDate;
+        where.startDate.lte = manilaEndOfInput(query.endDate);
       }
     }
 
@@ -379,11 +378,8 @@ export class ReportsService {
       throw new BadRequestException('Start date and end date are required for recurring attendance reports');
     }
 
-    // Calculate period dates
-    const startDate = new Date(query.startDate);
-    startDate.setHours(0, 0, 0, 0);
-    const endDate = new Date(query.endDate);
-    endDate.setHours(23, 59, 59, 999);
+    const startDate = manilaStartOfInput(query.startDate);
+    const endDate = manilaEndOfInput(query.endDate);
 
     // Community Worship = held CW events in period (not cancelled, at least one check-in)
     const totalCwInPeriod = await this.countHeldCwEvents(startDate, endDate);
@@ -417,11 +413,11 @@ export class ReportsService {
 
     const attendanceRecords = await this.prisma.attendance.findMany({
       where: {
-        checkInTime: { gte: startDate, lte: endDate },
+        event: { startDate: { gte: startDate, lte: endDate } },
       },
       include: {
         member: true,
-        event: { select: { id: true, title: true, category: true, seriesCode: true, ministry: true } },
+        event: { select: { id: true, title: true, category: true, seriesCode: true, ministry: true, startDate: true } },
       },
     });
 
@@ -487,10 +483,7 @@ export class ReportsService {
   ) {
     const wscByMinistry = await this.getWscEventCountsByMinistry(startDate, endDate);
 
-    const where: Prisma.MemberWhereInput = {
-      apostolate: { not: null },
-      ministry: { not: null },
-    };
+    const where: Prisma.MemberWhereInput = {};
     if (query.apostolate) {
       where.apostolate = query.apostolate;
     }
@@ -501,11 +494,11 @@ export class ReportsService {
 
     const attendanceRecords = await this.prisma.attendance.findMany({
       where: {
-        checkInTime: { gte: startDate, lte: endDate },
+        event: { startDate: { gte: startDate, lte: endDate } },
       },
       include: {
         member: { select: { id: true, apostolate: true, ministry: true } },
-        event: { select: { id: true, title: true, category: true, seriesCode: true, ministry: true } },
+        event: { select: { id: true, title: true, category: true, seriesCode: true, ministry: true, startDate: true } },
       },
     });
 
@@ -545,7 +538,7 @@ export class ReportsService {
       { memberIds: Set<string>; cwAttended: number; wscAttended: number; seenCw: Set<string>; seenWsc: Set<string> }
     >();
     for (const m of members) {
-      const key = `${m.apostolate || ''}|${m.ministry || ''}`;
+      const key = `${m.apostolate?.trim() || UNASSIGNED_MINISTRY}|${m.ministry?.trim() || UNASSIGNED_MINISTRY}`;
       if (!byApostolateMinistry.has(key)) {
         byApostolateMinistry.set(key, {
           memberIds: new Set(),
@@ -560,14 +553,13 @@ export class ReportsService {
 
     for (const rec of attendanceRecords) {
       const memberId = rec.memberId;
-      const apostolate = rec.member?.apostolate;
-      const ministry = rec.member?.ministry;
-      if (!apostolate || !ministry) continue;
+      const apostolate = rec.member?.apostolate?.trim() || UNASSIGNED_MINISTRY;
+      const ministry = rec.member?.ministry?.trim() || UNASSIGNED_MINISTRY;
       const key = `${apostolate}|${ministry}`;
       const group = byApostolateMinistry.get(key);
       if (!group || !group.memberIds.has(memberId)) continue;
 
-      const dateKey = toManilaDateString(new Date(rec.checkInTime));
+      const dateKey = toManilaDateString(new Date(rec.event?.startDate ?? rec.checkInTime));
       const eventId = rec.eventId;
       const uk = `${key}|${memberId}|${eventId}|${dateKey}`;
 
@@ -798,14 +790,14 @@ export class ReportsService {
       const memberAttendance = attendanceRecords.filter((r) => r.memberId === member.id);
       const uniqueAttendances = new Map<string, any>();
       memberAttendance.forEach((record) => {
-        const checkInTime = new Date(record.checkInTime);
-        const dateKey = toManilaDateString(checkInTime);
+        const eventDate = new Date(record.event?.startDate ?? record.checkInTime);
+        const dateKey = toManilaDateString(eventDate);
         const uniqueKey = `${member.id}|${record.eventId}|${dateKey}`;
         if (!uniqueAttendances.has(uniqueKey)) {
           uniqueAttendances.set(uniqueKey, record);
         } else {
           const existing = uniqueAttendances.get(uniqueKey);
-          if (checkInTime < new Date(existing.checkInTime)) {
+          if (new Date(record.checkInTime) < new Date(existing.checkInTime)) {
             uniqueAttendances.set(uniqueKey, record);
           }
         }
@@ -946,11 +938,11 @@ export class ReportsService {
       const members = await this.getMembersForReport('ministry', undefined, ministry, undefined);
       const attendanceRecords = await this.prisma.attendance.findMany({
         where: {
-          checkInTime: { gte: startDate, lte: endDate },
+          event: { startDate: { gte: startDate, lte: endDate } },
         },
         include: {
           member: true,
-          event: { select: { id: true, title: true, category: true, seriesCode: true, ministry: true } },
+          event: { select: { id: true, title: true, category: true, seriesCode: true, ministry: true, startDate: true } },
         },
       });
 

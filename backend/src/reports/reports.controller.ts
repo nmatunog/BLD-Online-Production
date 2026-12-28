@@ -87,7 +87,11 @@ export class ReportsController {
     @Query('ministry') ministry: string,
     @Query('year') yearParam?: string,
   ) {
-    const year = yearParam ? parseInt(yearParam, 10) : new Date().getFullYear();
+    const year = yearParam
+      ? parseInt(yearParam, 10)
+      : Number(
+          new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric' }).format(new Date()),
+        );
     if (Number.isNaN(year)) {
       return [];
     }
@@ -115,6 +119,7 @@ export class ReportsController {
   @Roles(UserRole.SUPER_USER, UserRole.ADMINISTRATOR, UserRole.DCS, UserRole.MINISTRY_COORDINATOR)
   @ApiOperation({ summary: 'Export Attendance Monitoring as XLSX or CSV' })
   @ApiQuery({ name: 'format', required: false, enum: ['xlsx', 'csv'] })
+  @ApiQuery({ name: 'layout', required: false, enum: ['summary', 'grid'] })
   async attendanceMonitoringExport(
     @Query() query: AttendanceMonitoringExportQueryDto,
     @CurrentUser() user: CurrentUser,

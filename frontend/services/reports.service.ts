@@ -408,11 +408,7 @@ class ReportsService {
     XLSX.writeFile(wb, name);
   }
 
-  async getAttendanceMonitoring(params: {
-    year: number;
-    month?: number;
-    ministry?: string;
-  }): Promise<AttendanceMonitoringReport> {
+  async getAttendanceMonitoring(params: AttendanceMonitoringQueryParams): Promise<AttendanceMonitoringReport> {
     const response = await apiClient.get<AttendanceMonitoringReport>('/reports/attendance-monitoring', {
       params,
       timeout: 30000,
@@ -420,12 +416,7 @@ class ReportsService {
     return response.data;
   }
 
-  async downloadAttendanceMonitoringExport(params: {
-    year: number;
-    month?: number;
-    ministry?: string;
-    format: 'xlsx' | 'csv';
-  }): Promise<void> {
+  async downloadAttendanceMonitoringExport(params: AttendanceMonitoringExportParams): Promise<void> {
     const response = await apiClient.get<Blob>('/reports/attendance-monitoring/export', {
       params,
       responseType: 'blob',
@@ -435,7 +426,8 @@ class ReportsService {
     const period = params.month
       ? `${params.year}-${String(params.month).padStart(2, '0')}`
       : String(params.year);
-    const filename = `BLD Attendance Monitoring ${period}.${params.format}`;
+    const layoutSuffix = params.layout === 'grid' ? ' grid' : '';
+    const filename = `BLD Attendance Monitoring ${period}${layoutSuffix}.${params.format}`;
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -448,6 +440,28 @@ class ReportsService {
 }
 
 export const reportsService = new ReportsService();
+
+export interface AttendanceMonitoringQueryParams {
+  year: number;
+  month?: number;
+  ministry?: string;
+  encounterType?: string;
+  classNumber?: number;
+  groupBy?: 'ministry' | 'encounterClass';
+}
+
+export interface AttendanceMonitoringExportParams extends AttendanceMonitoringQueryParams {
+  format: 'xlsx' | 'csv';
+  layout?: 'summary' | 'grid';
+}
+
+export function buildAttendanceMonitoringExportParams(
+  query: AttendanceMonitoringQueryParams,
+  format: 'xlsx' | 'csv',
+  layout: 'summary' | 'grid' = 'summary',
+): AttendanceMonitoringExportParams {
+  return { ...query, format, layout };
+}
 
 export type WeekMark = 'attended' | 'absent' | 'cancelled' | 'n/a' | 'not_yet_member';
 export type SessionStatus = 'held' | 'cancelled' | 'not_held';
@@ -473,12 +487,20 @@ export interface YtdBlock {
   pct: number | null;
 }
 
+export interface MemberMonthBreakdown {
+  month: number;
+  cw: AttendanceBlock;
+  wsc: AttendanceBlock;
+}
+
 export interface AttendanceMonitoringMemberRow {
   id: string;
   name: string;
   firstName: string;
   lastName: string;
   ministry: string | null;
+  encounterType?: string | null;
+  classNumber?: number | null;
   attendanceStartDate?: string | null;
   effectiveCommunityStart?: string;
   joinedMinistryOn?: string | null;
@@ -488,6 +510,7 @@ export interface AttendanceMonitoringMemberRow {
   ytdCw: YtdBlock;
   ytdWsc: YtdBlock;
   needsFollowUp: boolean;
+  months?: MemberMonthBreakdown[];
 }
 
 export interface AttendanceMonitoringGroup {
@@ -503,6 +526,9 @@ export interface AttendanceMonitoringReport {
   year: number;
   month: number | null;
   ministry: string | null;
+  encounterType?: string | null;
+  classNumber?: number | null;
+  groupBy?: 'ministry' | 'encounterClass';
   timezone: 'Asia/Manila';
   generatedAt: string;
   summary: {

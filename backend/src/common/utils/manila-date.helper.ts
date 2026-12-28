@@ -219,6 +219,75 @@ export function parseManilaDateInput(value?: string | null): Date | null {
   return buildManilaDateTime(year, month, day, 0, 0, 0);
 }
 
+export function parseHourMinute(time?: string | null): { hour: number; minute: number } | null {
+  if (!time) return null;
+  const trimmed = time.trim();
+  if (!trimmed) return null;
+  const parts = trimmed.split(':');
+  const hour = parseInt(parts[0], 10);
+  const minute = parseInt(parts[1] || '0', 10);
+  if (Number.isNaN(hour) || Number.isNaN(minute) || hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+    return null;
+  }
+  return { hour, minute };
+}
+
+/**
+ * Combine a stored timestamp with an optional HH:MM time in Asia/Manila.
+ *
+ * Uses the Manila calendar date of `date` plus `time`, so generated occurrences
+ * that already carry 19:00 Manila on startDate are not shifted a second time.
+ * When `time` is omitted, the original instant is kept.
+ */
+export function combineManilaDateAndTime(date: Date, time?: string | null): Date {
+  const hm = parseHourMinute(time);
+  if (!hm) return date;
+  const parts = getManilaDateParts(date);
+  return buildManilaDateTime(parts.year, parts.month, parts.day, hm.hour, hm.minute);
+}
+
+/** Inclusive UTC instants covering one Manila calendar day (YYYY-MM-DD). */
+export function manilaDayBounds(year: number, month: number, day: number): { start: Date; end: Date } {
+  const start = buildManilaDateTime(year, month, day, 0, 0, 0);
+  const next = addDaysManila(start, 1);
+  return { start, end: new Date(next.getTime() - 1) };
+}
+
+/**
+ * Date-only YYYY-MM-DD means midnight Asia/Manila. Other ISO values are used as-is.
+ */
+export function manilaStartOfInput(value: string): Date {
+  const trimmed = value.trim();
+  const dateOnly = parseManilaDateInput(trimmed);
+  if (dateOnly) return dateOnly;
+  return new Date(trimmed);
+}
+
+/**
+ * Date-only YYYY-MM-DD means end of that Manila day (23:59:59.999). Other ISO values are used as-is.
+ */
+export function manilaEndOfInput(value: string): Date {
+  const trimmed = value.trim();
+  const dateOnly = parseManilaDateInput(trimmed);
+  if (dateOnly) {
+    const parts = getManilaDateParts(dateOnly);
+    return manilaDayBounds(parts.year, parts.month, parts.day).end;
+  }
+  return new Date(trimmed);
+}
+
+/**
+ * Monday 00:00 Asia/Manila for the week containing `d`.
+ * Replaces UTC-Monday-00:00 which is Monday 08:00 Manila.
+ */
+export function getStartOfManilaWeek(d: Date): Date {
+  const dow = getManilaDayOfWeek(d); // 0 = Sunday
+  const daysFromMonday = dow === 0 ? 6 : dow - 1;
+  const monday = addCalendarDays(toManilaDateString(d), -daysFromMonday);
+  const [year, month, day] = monday.split('-').map(Number);
+  return buildManilaDateTime(year, month, day, 0, 0, 0);
+}
+
 /** Add calendar days to a YYYY-MM-DD string without timezone shift. */
 export function addCalendarDays(yyyyMmDd: string, days: number): string {
   const [year, month, day] = yyyyMmDd.split('-').map(Number);

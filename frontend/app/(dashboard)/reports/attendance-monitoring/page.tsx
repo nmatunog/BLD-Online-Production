@@ -10,11 +10,19 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { reportsService, type AttendanceMonitoringReport, type WeekMark } from '@/services/reports.service';
-import { MINISTRIES_BY_APOSTOLATE } from '@/lib/member-constants';
+import {
+  buildAttendanceMonitoringExportParams,
+  reportsService,
+  type AttendanceMonitoringQueryParams,
+  type AttendanceMonitoringReport,
+  type MemberMonthBreakdown,
+  type WeekMark,
+} from '@/services/reports.service';
+import { ENCOUNTER_TYPES, MINISTRIES_BY_APOSTOLATE } from '@/lib/member-constants';
 import { downloadAttendanceMonitoringPdf } from '@/lib/attendance-monitoring-pdf';
 import {
   MONTH_NAMES,
+  buildAttendanceMonitoringUrlQuery,
   formatAttendedHeld,
   formatPct,
   isLowPct,
@@ -131,10 +139,13 @@ function AttendanceMonitoringContent() {
   const monthParam = searchParams.get('month');
   const month = monthParam === ALL || monthParam === '' ? null : Number(monthParam || today.month);
   const ministryParam = searchParams.get('ministry') || ALL;
+  const encounterTypeParam = searchParams.get('encounterType') || ALL;
+  const classNumberParam = searchParams.get('classNumber') || ALL;
+  const groupByParam = searchParams.get('groupBy') === 'encounterClass' ? 'encounterClass' : 'ministry';
 
   const [report, setReport] = useState<AttendanceMonitoringReport | null>(null);
   const [loading, setLoading] = useState(true);
-  const [exporting, setExporting] = useState<'pdf' | 'xlsx' | null>(null);
+  const [exporting, setExporting] = useState<'pdf' | 'xlsx' | 'csv' | 'grid-xlsx' | 'grid-csv' | null>(null);
 
   const canAccess =
     !!user?.role &&
@@ -150,17 +161,37 @@ function AttendanceMonitoringContent() {
   }, [report]);
 
   const setQuery = useCallback(
-    (next: { year?: number; month?: number | null; ministry?: string }) => {
-      const params = new URLSearchParams();
-      params.set('year', String(next.year ?? year));
-      const nextMonth = next.month === undefined ? month : next.month;
-      params.set('month', nextMonth == null ? ALL : String(nextMonth));
-      const nextMinistry = next.ministry ?? ministryParam;
-      if (nextMinistry && nextMinistry !== ALL) params.set('ministry', nextMinistry);
-      router.replace(`/reports/attendance-monitoring?${params.toString()}`);
+    (next: {
+      year?: number;
+      month?: number | null;
+      ministry?: string;
+      encounterType?: string;
+      classNumber?: string;
+      groupBy?: 'ministry' | 'encounterClass';
+    }) => {
+      const qs = buildAttendanceMonitoringUrlQuery({
+        year: next.year ?? year,
+        month: next.month === undefined ? month : next.month,
+        ministry: next.ministry ?? ministryParam,
+        encounterType: next.encounterType ?? encounterTypeParam,
+        classNumber: next.classNumber ?? classNumberParam,
+        groupBy: next.groupBy ?? groupByParam,
+      });
+      router.replace(`/reports/attendance-monitoring?${qs}`);
     },
-    [router, year, month, ministryParam],
+    [router, year, month, ministryParam, encounterTypeParam, classNumberParam, groupByParam],
   );
+
+  const monitoringQuery = useMemo((): AttendanceMonitoringQueryParams => {
+    return {
+      year,
+      ...(month ? { month } : {}),
+      ...(ministryParam !== ALL ? { ministry: ministryParam } : {}),
+      ...(encounterTypeParam !== ALL ? { encounterType: encounterTypeParam } : {}),
+      ...(classNumberParam !== ALL ? { classNumber: Number(classNumberParam) } : {}),
+      ...(groupByParam === 'encounterClass' ? { groupBy: 'encounterClass' as const } : {}),
+    };
+  }, [year, month, ministryParam, encounterTypeParam, classNumberParam, groupByParam]);
 
   useEffect(() => {
     if (!canAccess) {
@@ -169,13 +200,8 @@ function AttendanceMonitoringContent() {
     }
     let cancelled = false;
     setLoading(true);
-    const params = {
-      year,
-      ...(month ? { month } : {}),
-      ...(ministryParam !== ALL ? { ministry: ministryParam } : {}),
-    };
     reportsService
-      .getAttendanceMonitoring(params)
+      .getAttendanceMonitoring(monitoringQuery)
       .then((data) => {
         if (!cancelled) setReport(data);
       })
@@ -192,7 +218,7 @@ function AttendanceMonitoringContent() {
     return () => {
       cancelled = true;
     };
-  }, [canAccess, year, month, ministryParam]);
+  }, [canAccess, monitoringQuery]);
 
   const handlePdf = async () => {
     if (!report) return;
@@ -204,23 +230,30 @@ function AttendanceMonitoringContent() {
     }
   };
 
-  const handleExcel = async () => {
-    setExporting('xlsx');
+  const handleExport = async (
+    format: 'xlsx' | 'csv',
+    layout: 'summary' | 'grid',
+    exportingKey: 'xlsx' | 'csv' | 'grid-xlsx' | 'grid-csv',
+    errorLabel: string,
+  ) => {
+    setExporting(exportingKey);
     try {
-      await reportsService.downloadAttendanceMonitoringExport({
-        year,
-        ...(month ? { month } : {}),
-        ...(ministryParam !== ALL ? { ministry: ministryParam } : {}),
-        format: 'xlsx',
-      });
+      await reportsService.downloadAttendanceMonitoringExport(
+        buildAttendanceMonitoringExportParams(monitoringQuery, format, layout),
+      );
     } catch (error) {
-      toast.error('Could not download Excel', {
+      toast.error(`Could not download ${errorLabel}`, {
         description: getErrorMessage(error, 'Please try again.'),
       });
     } finally {
       setExporting(null);
     }
   };
+
+  const handleExcel = () => handleExport('xlsx', 'summary', 'xlsx', 'Excel');
+  const handleCsv = () => handleExport('csv', 'summary', 'csv', 'CSV');
+  const handleGridExcel = () => handleExport('xlsx', 'grid', 'grid-xlsx', 'Grid Excel');
+  const handleGridCsv = () => handleExport('csv', 'grid', 'grid-csv', 'Grid CSV');
 
   if (user && !canAccess) {
     return (
@@ -285,10 +318,40 @@ function AttendanceMonitoringContent() {
               {exporting === 'xlsx' ? <Loader2 className="animate-spin" /> : <Download />}
               Download Excel
             </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleCsv}
+              disabled={!report || exporting !== null}
+              className="h-12 min-w-[10rem] border-slate-300 bg-white text-base"
+            >
+              {exporting === 'csv' ? <Loader2 className="animate-spin" /> : <Download />}
+              Download CSV
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleGridExcel}
+              disabled={!report || exporting !== null}
+              className="h-12 min-w-[10rem] border-slate-300 bg-white text-base"
+            >
+              {exporting === 'grid-xlsx' ? <Loader2 className="animate-spin" /> : <Download />}
+              Download Grid (Excel)
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleGridCsv}
+              disabled={!report || exporting !== null}
+              className="h-12 min-w-[10rem] border-slate-300 bg-white text-base"
+            >
+              {exporting === 'grid-csv' ? <Loader2 className="animate-spin" /> : <Download />}
+              Download Grid (CSV)
+            </Button>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm md:grid-cols-3 xl:grid-cols-6">
           <div>
             <Label htmlFor="year" className="text-base font-semibold text-slate-800">
               Year
@@ -350,6 +413,75 @@ function AttendanceMonitoringContent() {
                     {name}
                   </SelectItem>
                 ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label htmlFor="encounterType" className="text-base font-semibold text-slate-800">
+              Encounter
+            </Label>
+            <Select
+              value={encounterTypeParam}
+              onValueChange={(value) => setQuery({ encounterType: value })}
+            >
+              <SelectTrigger id="encounterType" className="mt-1 h-12 text-lg">
+                <SelectValue placeholder="All" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL} className="text-lg">
+                  All
+                </SelectItem>
+                {ENCOUNTER_TYPES.map((type) => (
+                  <SelectItem key={type.value} value={type.value} className="text-lg">
+                    {type.value}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label htmlFor="classNumber" className="text-base font-semibold text-slate-800">
+              Class
+            </Label>
+            <Select
+              value={classNumberParam}
+              onValueChange={(value) => setQuery({ classNumber: value })}
+            >
+              <SelectTrigger id="classNumber" className="mt-1 h-12 text-lg">
+                <SelectValue placeholder="All" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL} className="text-lg">
+                  All
+                </SelectItem>
+                {Array.from({ length: 80 }, (_, i) => i + 1).map((n) => (
+                  <SelectItem key={n} value={String(n)} className="text-lg">
+                    {n}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label htmlFor="groupBy" className="text-base font-semibold text-slate-800">
+              Group by
+            </Label>
+            <Select
+              value={groupByParam}
+              onValueChange={(value) =>
+                setQuery({ groupBy: value === 'encounterClass' ? 'encounterClass' : 'ministry' })
+              }
+            >
+              <SelectTrigger id="groupBy" className="mt-1 h-12 text-lg">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ministry" className="text-lg">
+                  Ministry
+                </SelectItem>
+                <SelectItem value="encounterClass" className="text-lg">
+                  Encounter class
+                </SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -434,6 +566,8 @@ function AttendanceMonitoringContent() {
                           held={member.cw.held}
                           pct={member.cw.pct}
                           weeks={member.cw.weeks}
+                          months={month == null ? member.months : undefined}
+                          monthKind="cw"
                         />
                         <Track
                           label="WSC"
@@ -442,6 +576,8 @@ function AttendanceMonitoringContent() {
                           pct={member.wsc.pct}
                           weeks={member.wsc.weeks}
                           weekMinistries={member.wsc.weekMinistries}
+                          months={month == null ? member.months : undefined}
+                          monthKind="wsc"
                         />
                         <p className="text-right text-sm font-medium text-slate-600">
                           year to date
@@ -474,6 +610,8 @@ function AttendanceMonitoringContent() {
                           held={member.cw.held}
                           pct={member.cw.pct}
                           weeks={member.cw.weeks}
+                          months={month == null ? member.months : undefined}
+                          monthKind="cw"
                         />
                         <Track
                           label="WSC"
@@ -482,6 +620,8 @@ function AttendanceMonitoringContent() {
                           pct={member.wsc.pct}
                           weeks={member.wsc.weeks}
                           weekMinistries={member.wsc.weekMinistries}
+                          months={month == null ? member.months : undefined}
+                          monthKind="wsc"
                         />
                         <p className="text-base text-slate-600">
                           Year to date · CW {formatPct(member.ytdCw.pct)} · WSC {formatPct(member.ytdWsc.pct)}
@@ -527,6 +667,33 @@ function LegendDot({ className, label }: { className: string; label: string }) {
   );
 }
 
+function MonthPctStrip({
+  months,
+  kind,
+}: {
+  months: MemberMonthBreakdown[];
+  kind: 'cw' | 'wsc';
+}) {
+  const short = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+  return (
+    <div className="flex flex-wrap gap-1" aria-label={`${kind.toUpperCase()} by month`}>
+      {months.map((row) => {
+        const pct = kind === 'cw' ? row.cw.pct : row.wsc.pct;
+        return (
+          <span
+            key={`${kind}-${row.month}`}
+            title={`${MONTH_NAMES[row.month - 1]} ${formatPct(pct)}`}
+            className="inline-flex min-w-[1.75rem] flex-col items-center rounded bg-slate-100 px-1 py-0.5 text-xs font-semibold text-slate-700"
+          >
+            <span>{short[row.month - 1]}</span>
+            <span>{pct == null ? '—' : pct}</span>
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
 function Track({
   label,
   attended,
@@ -534,6 +701,8 @@ function Track({
   pct,
   weeks,
   weekMinistries,
+  months,
+  monthKind,
 }: {
   label: string;
   attended: number;
@@ -541,6 +710,8 @@ function Track({
   pct: number | null;
   weeks: WeekMark[];
   weekMinistries?: Array<string | null>;
+  months?: MemberMonthBreakdown[];
+  monthKind?: 'cw' | 'wsc';
 }) {
   const low = isLowPct(pct);
   return (
@@ -551,7 +722,11 @@ function Track({
       </div>
       <PctBar pct={pct} low={low} />
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-        <WeekDots marks={weeks} label={label} weekMinistries={weekMinistries} />
+        {months && monthKind ? (
+          <MonthPctStrip months={months} kind={monthKind} />
+        ) : (
+          <WeekDots marks={weeks} label={label} weekMinistries={weekMinistries} />
+        )}
         <span className="text-sm text-slate-500">{formatAttendedHeld(attended, held)}</span>
       </div>
     </div>

@@ -17,20 +17,26 @@ export interface EventWithDates {
   category?: string | null;
 }
 
-function parseTime(dateStr: string, timeStr: string | null | undefined): Date {
-  const d = new Date(dateStr);
-  if (!timeStr) return d;
-  const parts = timeStr.split(':');
-  const hours = parseInt(parts[0], 10) || 0;
-  const minutes = parseInt(parts[1], 10) || 0;
-  d.setHours(hours, minutes, 0, 0);
-  return d;
+function manilaCalendarYmd(dateStr: string): { y: number; m: number; d: number } {
+  const parsed = new Date(dateStr);
+  if (!Number.isNaN(parsed.getTime())) {
+    const formatted = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Manila',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(parsed);
+    const [y, m, d] = formatted.split('-').map(Number);
+    return { y, m, d };
+  }
+  const datePart = dateStr.slice(0, 10);
+  const [y, m, d] = datePart.split('-').map(Number);
+  return { y: y ?? 0, m: m ?? 1, d: d ?? 1 };
 }
 
 /** Parse date+time as Asia/Manila (UTC+8) and return a Date (UTC timestamp). Matches backend logic. */
-function parseTimeManila(dateStr: string, timeStr: string | null | undefined): Date {
-  const datePart = dateStr.slice(0, 10);
-  const [y, m, day] = datePart.split('-').map(Number);
+export function parseTimeManila(dateStr: string, timeStr: string | null | undefined): Date {
+  const { y, m, d } = manilaCalendarYmd(dateStr);
   const mon = (m ?? 1) - 1;
   let hours = 0;
   let minutes = 0;
@@ -39,7 +45,11 @@ function parseTimeManila(dateStr: string, timeStr: string | null | undefined): D
     hours = parseInt(parts[0], 10) || 0;
     minutes = parseInt(parts[1], 10) || 0;
   }
-  return new Date(Date.UTC(y ?? 0, mon, day ?? 1, hours - MANILA_UTC_OFFSET_HOURS, minutes, 0));
+  return new Date(Date.UTC(y ?? 0, mon, d ?? 1, hours - MANILA_UTC_OFFSET_HOURS, minutes, 0));
+}
+
+function parseTime(dateStr: string, timeStr: string | null | undefined): Date {
+  return parseTimeManila(dateStr, timeStr);
 }
 
 /** Check-in window starts 2 hours before event start */
@@ -161,8 +171,10 @@ export function isRelevantForCheckIn(event: EventWithDates, now: Date = new Date
 
 /** Tiebreaker: sort by startDate then startTime then id for deterministic order. */
 function eventOrderTiebreaker(a: EventWithDates & { id?: string }, b: EventWithDates & { id?: string }): number {
-  const aDate = (a.startDate || '').slice(0, 10);
-  const bDate = (b.startDate || '').slice(0, 10);
+  const aYmd = manilaCalendarYmd(a.startDate || '');
+  const bYmd = manilaCalendarYmd(b.startDate || '');
+  const aDate = `${String(aYmd.y).padStart(4, '0')}-${String(aYmd.m).padStart(2, '0')}-${String(aYmd.d).padStart(2, '0')}`;
+  const bDate = `${String(bYmd.y).padStart(4, '0')}-${String(bYmd.m).padStart(2, '0')}-${String(bYmd.d).padStart(2, '0')}`;
   if (aDate !== bDate) return aDate.localeCompare(bDate);
   const aTime = a.startTime || '';
   const bTime = b.startTime || '';

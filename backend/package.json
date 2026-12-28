@@ -17,6 +17,7 @@
     "postinstall": "prisma generate",
     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
     "test": "jest",
+    "test:tz": "TZ=UTC jest --testPathPattern='manila-date.helper.spec|event-manila-datetime.util.spec|attendance-monitoring' && TZ=Asia/Manila jest --testPathPattern='manila-date.helper.spec|event-manila-datetime.util.spec|attendance-monitoring' && TZ=America/Los_Angeles jest --testPathPattern='manila-date.helper.spec|event-manila-datetime.util.spec|attendance-monitoring'",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "prisma:generate": "prisma generate",
