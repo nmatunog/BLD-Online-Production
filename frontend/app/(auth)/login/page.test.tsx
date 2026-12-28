@@ -90,4 +90,17 @@ describe('LoginPage', () => {
     await user.click(screen.getByRole('button', { name: 'Hide password' }));
     expect(password.type).toBe('password');
   });
+
+  it('shows a plain camera message when QR sign-in has no camera', async () => {
+    const user = userEvent.setup();
+    render(<LoginPage />);
+
+    await user.click(screen.getByRole('button', { name: 'Sign in with my QR code' }));
+
+    expect(
+      await screen.findByText('This device has no camera, or camera access was blocked.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Back to sign in' })).toBeInTheDocument();
+    expect(screen.queryByText('Checking camera…')).not.toBeInTheDocument();
+  });
 });

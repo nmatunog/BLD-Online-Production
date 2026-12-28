@@ -44,30 +44,33 @@ export default function LoginPage() {
   const [qrScannedName, setQrScannedName] = useState<string | null>(null);
   const [qrLoginPassword, setQrLoginPassword] = useState('');
   const [qrLoginShowPassword, setQrLoginShowPassword] = useState(false);
-  const [cameraAvailable, setCameraAvailable] = useState(false);
+  const [cameraStatus, setCameraStatus] = useState<'idle' | 'checking' | 'available' | 'unavailable'>(
+    'idle',
+  );
   const qrScannerRef = useRef<QRScanner | null>(null);
 
   useEffect(() => {
-    if (qrLoginStep !== 'scanning') return;
+    if (qrLoginStep !== 'scanning') {
+      setCameraStatus('idle');
+      return;
+    }
     let mounted = true;
-    QRScanner.isCameraAvailable()
-      .then((available) => {
-        if (mounted) setCameraAvailable(available);
-      })
-      .catch(() => {
-        if (mounted) setCameraAvailable(false);
-      });
-    return () => {
-      mounted = false;
-    };
-  }, [qrLoginStep]);
-
-  useEffect(() => {
-    if (qrLoginStep !== 'scanning') return;
     const start = async () => {
+      setCameraStatus('checking');
+      let available = false;
+      try {
+        available = await QRScanner.isCameraAvailable();
+      } catch {
+        available = false;
+      }
+      if (!mounted) return;
+      if (!available) {
+        setCameraStatus('unavailable');
+        return;
+      }
       await new Promise((r) => setTimeout(r, 100));
       const element = document.getElementById(QR_LOGIN_REGION_ID);
-      if (!element) return;
+      if (!element || !mounted) return;
       try {
         qrScannerRef.current = new QRScanner(
           QR_LOGIN_REGION_ID,
@@ -76,14 +79,15 @@ export default function LoginPage() {
           { continuousMode: false, scanCooldown: 2000 }
         );
         await qrScannerRef.current.start();
+        if (mounted) setCameraStatus('available');
       } catch (err) {
         console.error('QR scanner start failed:', err);
-        toast.error('Camera error', { description: 'Could not start camera. Check permissions.' });
-        setQrLoginStep('idle');
+        if (mounted) setCameraStatus('unavailable');
       }
     };
     start();
     return () => {
+      mounted = false;
       if (qrScannerRef.current) {
         qrScannerRef.current.stop().catch(() => {});
         qrScannerRef.current = null;
@@ -295,8 +299,10 @@ export default function LoginPage() {
                 id={QR_LOGIN_REGION_ID}
                 className="min-h-[200px] overflow-hidden rounded-xl bg-slate-100"
               />
-              {!cameraAvailable && (
-                <p className="text-center text-base text-amber-800">Checking camera…</p>
+              {cameraStatus === 'unavailable' && (
+                <p className="text-center text-lg text-slate-700">
+                  This device has no camera, or camera access was blocked.
+                </p>
               )}
               <button
                 type="button"
@@ -329,14 +335,14 @@ export default function LoginPage() {
                     value={qrLoginPassword}
                     onChange={(e) => setQrLoginPassword(e.target.value)}
                     placeholder="Enter password"
-                    className={`${fieldClass} pr-20`}
+                    className={`${fieldClass} pr-24`}
                     disabled={isLoading}
                     autoComplete="current-password"
                   />
                   <button
                     type="button"
                     onClick={() => setQrLoginShowPassword(!qrLoginShowPassword)}
-                    className="absolute right-2 top-1/2 inline-flex min-h-10 -translate-y-1/2 items-center px-3 text-lg font-semibold text-rose-800 hover:underline"
+                    className="absolute right-2 top-1/2 inline-flex min-h-12 min-w-12 -translate-y-1/2 items-center justify-center px-3 text-lg font-semibold text-rose-800 hover:underline"
                   >
                     {qrLoginShowPassword ? 'Hide' : 'Show'}
                   </button>
@@ -400,14 +406,14 @@ export default function LoginPage() {
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="Enter password"
-                      className={`${fieldClass} pr-20`}
+                      className={`${fieldClass} pr-24`}
                       disabled={isLoading}
                       autoComplete="current-password"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-2 top-1/2 inline-flex min-h-10 -translate-y-1/2 items-center gap-1 px-3 text-lg font-semibold text-rose-800 hover:underline"
+                      className="absolute right-2 top-1/2 inline-flex min-h-12 min-w-12 -translate-y-1/2 items-center justify-center gap-1 px-3 text-lg font-semibold text-rose-800 hover:underline"
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
                     >
                       {showPassword ? <EyeOff size={18} aria-hidden /> : <Eye size={18} aria-hidden />}
@@ -465,9 +471,12 @@ export default function LoginPage() {
                 Need help? Use the Assistant
               </button>
 
-              <p className="mt-6 text-center text-lg text-slate-700">
+              <p className="mt-6 flex flex-wrap items-center justify-center gap-x-1 text-lg text-slate-700">
                 New member?{' '}
-                <Link href="/signup" className="font-semibold text-rose-800 hover:underline">
+                <Link
+                  href="/signup"
+                  className="inline-flex min-h-12 items-center font-semibold text-rose-800 hover:underline"
+                >
                   Sign up here
                 </Link>
               </p>

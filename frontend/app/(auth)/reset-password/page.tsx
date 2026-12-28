@@ -154,14 +154,14 @@ function ResetPasswordContent() {
                   id="password"
                   type={showPassword ? 'text' : 'password'}
                   placeholder="Enter new password"
-                  className={`${fieldClass} pr-20`}
+                  className={`${fieldClass} pr-24`}
                   {...register('password')}
                   disabled={isLoading}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-2 top-1/2 inline-flex min-h-10 -translate-y-1/2 items-center px-3 text-lg font-semibold text-rose-800 hover:underline"
+                  className="absolute right-2 top-1/2 inline-flex min-h-12 min-w-12 -translate-y-1/2 items-center justify-center px-3 text-lg font-semibold text-rose-800 hover:underline"
                 >
                   {showPassword ? 'Hide' : 'Show'}
                 </button>
@@ -178,14 +178,14 @@ function ResetPasswordContent() {
                   id="confirmPassword"
                   type={showConfirmPassword ? 'text' : 'password'}
                   placeholder="Confirm new password"
-                  className={`${fieldClass} pr-20`}
+                  className={`${fieldClass} pr-24`}
                   {...register('confirmPassword')}
                   disabled={isLoading}
                 />
                 <button
                   type="button"
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  className="absolute right-2 top-1/2 inline-flex min-h-10 -translate-y-1/2 items-center px-3 text-lg font-semibold text-rose-800 hover:underline"
+                  className="absolute right-2 top-1/2 inline-flex min-h-12 min-w-12 -translate-y-1/2 items-center justify-center px-3 text-lg font-semibold text-rose-800 hover:underline"
                 >
                   {showConfirmPassword ? 'Hide' : 'Show'}
                 </button>

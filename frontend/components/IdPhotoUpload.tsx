@@ -849,7 +849,7 @@ export function IdPhotoUpload({
           <video ref={videoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
           <IdPhotoSilhouetteGuide />
         </div>
-        <p className="text-sm text-gray-600 text-center">
+        <p className="text-base text-gray-600 text-center">
           Align your face in the oval, shoulders visible. Use a plain light wall and even lighting.
         </p>
         <div className="flex gap-3">
@@ -878,7 +878,7 @@ export function IdPhotoUpload({
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={imageSrc} alt="" className="h-full w-full object-contain opacity-60" />
           <div className="absolute inset-0 flex items-center justify-center">
-            <p className="rounded-full bg-black/60 px-4 py-2 text-sm text-white">Finding your face…</p>
+            <p className="rounded-full bg-black/60 px-4 py-2 text-base text-white">Finding your face…</p>
           </div>
         </div>
         <Button type="button" variant="outline" className="w-full h-12" onClick={reset}>
@@ -913,7 +913,7 @@ export function IdPhotoUpload({
           <IdPhotoSilhouetteGuide />
         </div>
         <div>
-          <Label htmlFor={zoomInputId} className="text-sm font-medium">
+          <Label htmlFor={zoomInputId} className="text-base font-medium">
             Zoom
           </Label>
           <input
@@ -933,7 +933,7 @@ export function IdPhotoUpload({
           (croppedAreaPixels &&
             isPhotoLowResolution(croppedAreaPixels.width, croppedAreaPixels.height))) && (
           <p
-            className="text-sm text-center text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2"
+            className="text-base text-center text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2"
             role="status"
           >
             {ID_PHOTO_LOW_RES_HINT}
@@ -941,16 +941,16 @@ export function IdPhotoUpload({
         )}
         {showNoFaceTip && (
           <p
-            className="text-sm text-center text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2"
+            className="text-base text-center text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2"
             role="status"
           >
             {NO_FACE_CROP_TIP}
           </p>
         )}
-        <p className="text-sm text-gray-600 text-center">
+        <p className="text-base text-gray-600 text-center">
           Drag and zoom so your face sits in the oval and shoulders are visible, then confirm.
         </p>
-        <p className="text-sm text-gray-600 text-center">{ID_PHOTO_WHITE_BG_HINT}</p>
+        <p className="text-base text-gray-600 text-center">{ID_PHOTO_WHITE_BG_HINT}</p>
         <div className="flex gap-3">
           <Button 
             type="button" 
@@ -1014,22 +1014,22 @@ export function IdPhotoUpload({
             type="button"
             onClick={clearPhoto}
             disabled={isSaving}
-            className="absolute -top-2 -right-2 w-8 h-8 bg-red-500 text-white rounded-full flex items-center justify-center hover:bg-red-600 disabled:opacity-50 disabled:pointer-events-none"
+            className="absolute -top-2 -right-2 min-h-12 min-w-12 bg-red-500 text-white rounded-full flex items-center justify-center hover:bg-red-600 disabled:opacity-50 disabled:pointer-events-none"
             aria-label={required ? 'Retake photo' : 'Remove photo'}
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
         {isSaving ? (
           <p
             role="status"
-            className="text-sm text-center text-purple-900 bg-purple-50 border border-purple-200 rounded-lg px-3 py-2"
+            className="text-base text-center text-purple-900 bg-purple-50 border border-purple-200 rounded-lg px-3 py-2"
           >
             Saving photo… may take ~15s
           </p>
         ) : (
-          <p className="text-sm text-gray-600 text-center">
+          <p className="text-base text-gray-600 text-center">
             Photo ready. Tap Adjust to crop/zoom, or tap Save when ready.
           </p>
         )}

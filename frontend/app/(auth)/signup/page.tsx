@@ -1485,9 +1485,12 @@ function SignupForm() {
         )}
       </div>
 
-      <p className="text-center text-lg text-gray-700 mt-6 leading-relaxed">
+      <p className="mt-6 flex flex-wrap items-center justify-center gap-x-1 text-lg leading-relaxed text-gray-700">
         Already have an account?{' '}
-        <Link href="/login" className="font-semibold text-[#D00008] hover:underline">
+        <Link
+          href="/login"
+          className="inline-flex min-h-12 items-center font-semibold text-[#D00008] hover:underline"
+        >
           Sign in
         </Link>
       </p>
