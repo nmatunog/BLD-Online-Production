@@ -28,6 +28,12 @@ import { stopQrScannerSafely } from '@/lib/stop-qr-scanner';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import CheckInChatbot, { type CheckInChatbotHandle } from '@/components/chatbot/CheckInChatbot';
 import { getErrorMessage } from '@/lib/get-error-message';
+import { isMemberCheckedInForEvent } from '@/lib/checkin-flow';
+import {
+  defaultSessionSlot,
+  getCheckInSessionSlotsForEvent,
+  isMultiDayEvent,
+} from '@/lib/event-checkin-session-slots';
 import {
   formatEventDateManila,
   resultFromCheckInError,
@@ -177,19 +183,26 @@ function SelfCheckInContent() {
     []
   );
 
-  const checkCheckInStatus = useCallback(async (eventId: string, memberId: string) => {
-    try {
-      const result = await attendanceService.getByEvent(eventId);
-      if (result.success && result.data) {
-        const attendance = result.data.find((a: { memberId: string }) => a.memberId === memberId);
-        setIsCheckedIn(!!attendance);
-      } else {
+  const checkCheckInStatus = useCallback(
+    async (eventId: string, eventForSlots?: Event | null) => {
+      try {
+        let rows = myAttendances;
+        if (rows.length === 0) {
+          const meRes = await attendanceService.getMe();
+          rows = meRes?.success && Array.isArray(meRes.data) ? meRes.data : [];
+        }
+        const target = eventForSlots || eventList.find((e) => e.id === eventId) || event;
+        const sessionSlot =
+          target && isMultiDayEvent(target)
+            ? defaultSessionSlot(getCheckInSessionSlotsForEvent(target))
+            : undefined;
+        setIsCheckedIn(isMemberCheckedInForEvent(rows, eventId, sessionSlot));
+      } catch {
         setIsCheckedIn(false);
       }
-    } catch {
-      setIsCheckedIn(false);
-    }
-  }, []);
+    },
+    [myAttendances, eventList, event],
+  );
 
   const loadEvent = useCallback(
     async (eventId: string) => {
@@ -219,7 +232,7 @@ function SelfCheckInContent() {
         }
         if (member?.id) {
           await checkRegistrationStatus(eventId, member.id);
-          await checkCheckInStatus(eventId, member.id);
+          await checkCheckInStatus(eventId, loaded);
         }
       } catch (e) {
         toast.error('Failed to load event', {
@@ -372,11 +385,15 @@ function SelfCheckInContent() {
       return;
     }
     setLoading(true);
+    const sessionSlot = isMultiDayEvent(event)
+      ? defaultSessionSlot(getCheckInSessionSlotsForEvent(event))
+      : undefined;
     try {
       const result = await attendanceService.checkIn({
         communityId: currentMember.communityId,
         eventId: event.id,
         method: 'QR_CODE',
+        sessionSlot,
       });
       if (result.success && result.data) {
         setIsCheckedIn(true);
@@ -400,7 +417,7 @@ function SelfCheckInContent() {
       if (data?.code === 'DUPLICATE_EVENT_CANONICAL' && data.canonicalEvent?.id) {
         const canonical = data.canonicalEvent;
         const proceed = window.confirm(
-          `This event appears to be a duplicate slot.\n\nCheck in to canonical event instead?\n\n${canonical.title || 'Canonical event'}\n${canonical.startTime || ''} ${canonical.venue ? `@ ${canonical.venue}` : ''}`
+          `This event is a duplicate of another session. Check in to "${canonical.title || 'the other event'}" instead?`,
         );
         if (proceed) {
           setSelectedEventId(canonical.id);
@@ -408,6 +425,7 @@ function SelfCheckInContent() {
             communityId: currentMember.communityId,
             eventId: canonical.id,
             method: 'QR_CODE',
+            sessionSlot,
           });
           if (retry.success && retry.data) {
             setIsCheckedIn(true);

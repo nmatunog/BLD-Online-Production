@@ -26,6 +26,8 @@ import EventUpdateScopeDialog from '@/components/events/EventUpdateScopeDialog';
 import ClassShepherdAssignment from '@/components/events/ClassShepherdAssignment';
 import { isEncounterEvent as checkEncounterEvent } from '@/lib/event-utils';
 import { getErrorMessage } from '@/lib/get-error-message';
+import { eventRegistrationsHref } from '@/lib/checkin-flow';
+import { canEditEvent } from '@/components/events/EventEditForm';
 
 export default function EventDetailPage() {
   const router = useRouter();
@@ -213,7 +215,7 @@ export default function EventDetailPage() {
     return null;
   }
 
-  const canEdit = ['SUPER_USER', 'ADMINISTRATOR', 'DCS'].includes(userRole) || (userMinistry && event.ministry === userMinistry);
+  const canEdit = canEditEvent(userRole, userMinistry, event.ministry);
   const canDelete = ['SUPER_USER', 'ADMINISTRATOR'].includes(userRole);
   const isEncounterEvent = checkEncounterEvent(event);
 
@@ -346,7 +348,7 @@ export default function EventDetailPage() {
 
               {/* Registrations */}
               {event.hasRegistration && (
-                <Link href={`/registrations/${eventId}`}>
+                <Link href={eventRegistrationsHref(eventId)}>
                   <Button variant="outline">
                     <Users className="w-4 h-4 mr-2" />
                     Registrations ({event._count?.registrations || 0})

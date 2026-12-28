@@ -24,6 +24,7 @@ import {
   isHolyMassTuesday,
 } from '../common/utils/manila-date.helper';
 import { inferSeriesCode } from '../common/utils/event-series-code.helper';
+import { coordinatorCanMutateEvent } from '../common/utils/event-ministry-scope.util';
 import {
   DEFAULT_EVENT_LOCATION,
   DEFAULT_EVENT_MAIN_HALL_VENUE,
@@ -654,7 +655,33 @@ export class EventsService implements OnModuleInit {
       where.status = status;
     }
 
-    if (eventType) {
+    if (eventType === 'RECURRING') {
+      const andClauses: Prisma.EventWhereInput[] = Array.isArray(where.AND)
+        ? [...where.AND]
+        : where.AND
+          ? [where.AND]
+          : [];
+      andClauses.push({
+        OR: [
+          { isRecurring: true },
+          { eventKind: EventKind.OCCURRENCE },
+          { recurrenceTemplateId: { not: null } },
+        ],
+      });
+      where.AND = andClauses;
+    } else if (eventType === 'NON_RECURRING') {
+      const andClauses: Prisma.EventWhereInput[] = Array.isArray(where.AND)
+        ? [...where.AND]
+        : where.AND
+          ? [where.AND]
+          : [];
+      andClauses.push({
+        isRecurring: false,
+        recurrenceTemplateId: null,
+        OR: [{ eventKind: null }, { eventKind: { not: EventKind.OCCURRENCE } }],
+      });
+      where.AND = andClauses;
+    } else if (eventType) {
       where.eventType = eventType;
     }
 
@@ -825,6 +852,20 @@ export class EventsService implements OnModuleInit {
   ) {
     const existingEvent = await this.findOne(id);
 
+    this.assertCoordinatorCanMutateEvent(existingEvent, userRole, userMinistry);
+
+    // Empty / null ministry clears to general. Non-empty must be a known ministry.
+    if (updateEventDto.ministry !== undefined && updateEventDto.ministry?.trim()) {
+      const allMinistries = Object.values(MINISTRIES_BY_APOSTOLATE).flat();
+      if (!allMinistries.some((m) => m === updateEventDto.ministry?.trim())) {
+        throw new BadRequestException('Ministry must be one of the known ministries');
+      }
+    }
+    const ministryUpdate =
+      updateEventDto.ministry !== undefined
+        ? { ministry: updateEventDto.ministry?.trim() || null }
+        : null;
+
     // BLD Event Standards v1 - Phase 5: Require overwriteScope for series-backed occurrences
     if (existingEvent.recurrenceTemplateId && !updateEventDto.overwriteScope) {
       throw new BadRequestException(
@@ -893,6 +934,9 @@ export class EventsService implements OnModuleInit {
       if (updateEventDto.recurrenceDays !== undefined) {
         updatedFields.recurrenceDays = updateEventDto.recurrenceDays;
       }
+      if (ministryUpdate) {
+        updatedFields.ministry = ministryUpdate.ministry;
+      }
       
       // Update series template
       await this.prisma.event.update({
@@ -945,6 +989,9 @@ export class EventsService implements OnModuleInit {
         }
         if (updateEventDto.location !== undefined) {
           occUpdateData.location = updateEventDto.location;
+        }
+        if (ministryUpdate) {
+          occUpdateData.ministry = ministryUpdate.ministry;
         }
 
         await this.prisma.event.update({
@@ -1068,14 +1115,6 @@ export class EventsService implements OnModuleInit {
       }
     }
 
-    // Validate ministry if provided
-    if (updateEventDto.ministry !== undefined && updateEventDto.ministry?.trim()) {
-      const allMinistries = Object.values(MINISTRIES_BY_APOSTOLATE).flat();
-      if (!allMinistries.some((m) => m === updateEventDto.ministry?.trim())) {
-        throw new BadRequestException('Ministry must be one of the known ministries');
-      }
-    }
-
     const previousSnapshot = eventToSnapshot(existingEvent as Parameters<typeof eventToSnapshot>[0]);
     const changedFields: Record<string, { old: unknown; new: unknown }> = {};
     const fieldMap: Array<[keyof UpdateEventScopeDto, string]> = [
@@ -1134,7 +1173,7 @@ export class EventsService implements OnModuleInit {
         ...(updateEventDto.monthlyDayOfMonth !== undefined && { monthlyDayOfMonth: updateEventDto.monthlyDayOfMonth || null }),
         ...(updateEventDto.monthlyWeekOfMonth !== undefined && { monthlyWeekOfMonth: updateEventDto.monthlyWeekOfMonth || null }),
         ...(updateEventDto.monthlyDayOfWeek !== undefined && { monthlyDayOfWeek: updateEventDto.monthlyDayOfWeek || null }),
-        ...(updateEventDto.ministry !== undefined && { ministry: updateEventDto.ministry?.trim() || null }),
+        ...(ministryUpdate ?? {}),
         ...(updateEventDto.seriesCode
           ? { seriesCode: updateEventDto.seriesCode }
           : updateEventDto.title || updateEventDto.category || updateEventDto.eventType
@@ -2205,11 +2244,28 @@ export class EventsService implements OnModuleInit {
     return assignments;
   }
 
+  private assertCoordinatorCanMutateEvent(
+    event: { ministry?: string | null },
+    userRole?: string,
+    userMinistry?: string | null,
+  ) {
+    const result = coordinatorCanMutateEvent(userRole, userMinistry, event.ministry);
+    if (!result.allowed) {
+      throw new ForbiddenException(result.reason);
+    }
+  }
+
   /**
    * Cancel an event
    */
-  async cancel(id: string, cancelEventDto: CancelEventDto) {
+  async cancel(
+    id: string,
+    cancelEventDto: CancelEventDto,
+    user?: { role: string; ministry?: string | null },
+  ) {
     const event = await this.findOne(id);
+
+    this.assertCoordinatorCanMutateEvent(event, user?.role, user?.ministry);
 
     if (event.status === 'CANCELLED') {
       throw new BadRequestException('Event is already cancelled');

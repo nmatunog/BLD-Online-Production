@@ -1,4 +1,5 @@
-import { IsString, IsNotEmpty } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, IsEnum } from 'class-validator';
+import { CheckInMethod } from '@prisma/client';
 
 export class PublicCheckInDto {
   @IsString()
@@ -8,4 +9,14 @@ export class PublicCheckInDto {
   @IsString()
   @IsNotEmpty()
   eventId!: string;
+
+  /** Defaults to QR_CODE when omitted so older clients keep previous behaviour. */
+  @IsEnum(CheckInMethod)
+  @IsOptional()
+  method?: CheckInMethod;
+
+  /** Manila session slot for multi-day AM/PM events (e.g. 2026-05-09_AM). Omit or "" for legacy single check-in. */
+  @IsString()
+  @IsOptional()
+  sessionSlot?: string;
 }

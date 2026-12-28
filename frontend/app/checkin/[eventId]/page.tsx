@@ -24,9 +24,15 @@ import {
   UNKNOWN_CARD_MESSAGE,
 } from '@/lib/card-scan';
 import { deviceMemory } from '@/lib/device-memory';
-import { EventHeader, QRScannerCard, ManualCheckInCard, CheckInResultOverlay, MoreOptions } from '@/components/checkin';
+import { EventHeader, QRScannerCard, ManualCheckInCard, CheckInResultOverlay, MoreOptions, SessionPicker } from '@/components/checkin';
 import { getErrorMessage } from '@/lib/get-error-message';
 import { resultFromCheckInError, type CheckInResultState } from '@/lib/checkin-ux';
+import { checkInMethodForSource, type CheckInMethodValue } from '@/lib/checkin-flow';
+import {
+  defaultSessionSlot,
+  getCheckInSessionSlotsForEvent,
+  isMultiDayEvent,
+} from '@/lib/event-checkin-session-slots';
 
 export default function PublicCheckInPage() {
   const router = useRouter();
@@ -40,6 +46,7 @@ export default function PublicCheckInPage() {
   const [checkInMode, setCheckInMode] = useState<'choose' | 'self' | 'staff'>('choose');
   const [autoCheckInAttempted, setAutoCheckInAttempted] = useState(false);
   const [checkInResult, setCheckInResult] = useState<CheckInResultState | null>(null);
+  const [selectedSessionSlot, setSelectedSessionSlot] = useState('');
 
   useEffect(() => {
     if (eventId) {
@@ -73,7 +80,13 @@ export default function PublicCheckInPage() {
       // Use public endpoint for unauthenticated access
       const response = await apiClient.get<ApiResponse<Event>>(`/events/public/${eventId}`);
       if (response.data.success && response.data.data) {
-        setEvent(response.data.data);
+        const loaded = response.data.data;
+        setEvent(loaded);
+        if (isMultiDayEvent(loaded)) {
+          setSelectedSessionSlot(defaultSessionSlot(getCheckInSessionSlotsForEvent(loaded)));
+        } else {
+          setSelectedSessionSlot('');
+        }
       } else {
         toast.error('Event Not Found', {
           description: 'The event you are trying to access does not exist.',
@@ -95,7 +108,7 @@ export default function PublicCheckInPage() {
       if (cardToken) {
         const card = await resolveCardScan(cardToken);
         if (card.kind === 'member') {
-          await performCheckIn(card.communityId);
+          await performCheckIn(card.communityId, checkInMethodForSource('scan'));
         } else {
           toast.error(card.kind === 'revoked' ? 'Card revoked' : 'Card not found', {
             description: card.kind === 'revoked' ? REVOKED_CARD_MESSAGE : UNKNOWN_CARD_MESSAGE,
@@ -106,7 +119,7 @@ export default function PublicCheckInPage() {
 
       const memberData = qrUtils.extractMemberData(decodedText);
       if (memberData && memberData.communityId) {
-        await performCheckIn(memberData.communityId);
+        await performCheckIn(memberData.communityId, checkInMethodForSource('scan'));
         return;
       }
       toast.error('Invalid QR Code', {
@@ -119,9 +132,16 @@ export default function PublicCheckInPage() {
     }
   };
 
-  const performCheckIn = async (communityId: string) => {
+  const performCheckIn = async (communityId: string, method: CheckInMethodValue = 'QR_CODE') => {
     if (!event) {
       toast.error('Event not loaded');
+      return;
+    }
+
+    if (event.status === 'CANCELLED') {
+      const message = 'This event has been cancelled.';
+      setCheckInResult(resultFromCheckInError(message));
+      toast.error('Check-in Failed', { description: message, duration: 5000 });
       return;
     }
 
@@ -134,17 +154,27 @@ export default function PublicCheckInPage() {
     setLoading(true);
 
     try {
-      const response = await apiClient.post<ApiResponse<{ message: string }>>('/attendance/public/check-in', {
+      const response = await apiClient.post<
+        ApiResponse<{
+          member?: { firstName?: string; lastName?: string; nickname?: string | null; communityId?: string };
+        }>
+      >('/attendance/public/check-in', {
         communityId: normalizedId,
         eventId: event.id,
+        method,
+        ...(selectedSessionSlot ? { sessionSlot: selectedSessionSlot } : {}),
       });
 
       if (response.data.success) {
+        const member = response.data.data?.member;
+        const displayName = member
+          ? [member.nickname || member.firstName, member.lastName].filter(Boolean).join(' ')
+          : rememberedMember?.displayName;
         setIsCheckedIn(true);
         setCheckInResult({
           kind: 'success',
-          name: rememberedMember?.displayName,
-          communityId: normalizedId,
+          name: displayName,
+          communityId: member?.communityId || normalizedId,
           message: 'Checked in',
         });
         toast.success('✅ Check-in Successful!', {
@@ -175,7 +205,7 @@ export default function PublicCheckInPage() {
       return;
     }
 
-    await performCheckIn(rememberedMember.communityId);
+    await performCheckIn(rememberedMember.communityId, checkInMethodForSource('self'));
   };
 
   if (loading && !event) {
@@ -232,6 +262,20 @@ export default function PublicCheckInPage() {
             startTime={event.startTime}
             location={event.location}
           />
+          {event.status === 'CANCELLED' && (
+            <div className="rounded-xl border-2 border-red-700 bg-red-50 p-4">
+              <p className="text-[1.25rem] font-bold text-red-950">This event has been cancelled.</p>
+              <p className="text-[1.125rem] font-medium text-red-900">Check-in is not available.</p>
+            </div>
+          )}
+          {isMultiDayEvent(event) && (
+            <SessionPicker
+              sessions={getCheckInSessionSlotsForEvent(event)}
+              value={selectedSessionSlot}
+              onChange={setSelectedSessionSlot}
+              disabled={loading}
+            />
+          )}
           {/* Mode Selection: Choose / Self / Staff */}
           {checkInMode === 'choose' && rememberedMember && (
             <Card className="bg-white border-blue-200 shadow-sm">
@@ -337,7 +381,7 @@ export default function PublicCheckInPage() {
 
               <MoreOptions>
                 <ManualCheckInCard
-                  onCheckIn={performCheckIn}
+                  onCheckIn={(id) => performCheckIn(id, checkInMethodForSource('manual-card'))}
                   loading={loading}
                   disabled={false}
                 />

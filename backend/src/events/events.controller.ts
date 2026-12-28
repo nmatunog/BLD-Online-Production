@@ -31,6 +31,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ApiResponse as ApiResponseDto } from '../common/interfaces/api-response.interface';
 import { UserRole } from '@prisma/client';
 import { DEFAULT_EVENT_LOCATION, DEFAULT_EVENT_MAIN_HALL_VENUE } from '../common/utils/city-code.util';
+import { toPublicEvent } from './public-event.util';
 
 @ApiTags('Events')
 @Controller('events')
@@ -371,25 +372,15 @@ export class EventsController {
   @ApiResponse({ status: 200, description: 'Event retrieved successfully' })
   @ApiResponse({ status: 404, description: 'Event not found' })
   async publicFindOne(@Param('id') id: string): Promise<ApiResponseDto<unknown>> {
-    console.log('🔓 [PUBLIC ROUTE] Public event lookup requested for ID:', id);
-    console.log('🔓 [PUBLIC ROUTE] Full path: /events/public/' + id);
-    
-    try {
-      const event = await this.eventsService.findOne(id);
-      if (!event) {
-        console.error('❌ [PUBLIC ROUTE] Event not found in database:', id);
-        throw new NotFoundException(`Event with ID ${id} not found`);
-      }
-      console.log('✅ [PUBLIC ROUTE] Event found:', event?.title);
-      return {
-        success: true,
-        data: event,
-        message: 'Event retrieved successfully',
-      };
-    } catch (error) {
-      console.error('❌ [PUBLIC ROUTE] Error in publicFindOne:', error);
-      throw error;
+    const event = await this.eventsService.findOne(id);
+    if (!event) {
+      throw new NotFoundException(`Event with ID ${id} not found`);
     }
+    return {
+      success: true,
+      data: toPublicEvent(event),
+      message: 'Event retrieved successfully',
+    };
   }
 
   @Get(':id')
@@ -577,8 +568,9 @@ export class EventsController {
   async cancel(
     @Param('id') id: string,
     @Body() cancelEventDto: CancelEventDto,
+    @CurrentUser() user: { id: string; role: string; ministry?: string },
   ): Promise<ApiResponseDto<unknown>> {
-    const event = await this.eventsService.cancel(id, cancelEventDto);
+    const event = await this.eventsService.cancel(id, cancelEventDto, user);
     return {
       success: true,
       data: event,

@@ -89,6 +89,9 @@ export function checkInErrorHint(message: string): string {
   if (/outside check-in window|already ended|not available/i.test(message)) {
     return 'This event is outside the check-in window. Pick today’s event if it is listed.';
   }
+  if (/cancelled/i.test(message)) {
+    return 'This event has been cancelled. Check-in is not available.';
+  }
   return 'Try again, or search by name if the QR did not work.';
 }
 

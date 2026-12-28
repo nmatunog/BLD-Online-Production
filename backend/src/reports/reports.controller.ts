@@ -24,6 +24,8 @@ export class ReportsController {
   ) {}
 
   @Get()
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.SUPER_USER, UserRole.ADMINISTRATOR, UserRole.DCS, UserRole.MINISTRY_COORDINATOR)
   @ApiOperation({ summary: 'Generate report (auto-dispatch by reportType)' })
   @ApiResponse({ status: 200, description: 'Report generated successfully' })
   async generate(@Query() query: ReportQueryDto) {
@@ -31,6 +33,8 @@ export class ReportsController {
   }
 
   @Get('attendance')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.SUPER_USER, UserRole.ADMINISTRATOR, UserRole.DCS, UserRole.MINISTRY_COORDINATOR)
   @ApiOperation({ summary: 'Generate attendance report' })
   async attendance(@Query() query: Omit<ReportQueryDto, 'reportType'>) {
     return this.reportsService.generateAttendanceReport({
@@ -40,6 +44,8 @@ export class ReportsController {
   }
 
   @Get('registration')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.SUPER_USER, UserRole.ADMINISTRATOR, UserRole.DCS, UserRole.MINISTRY_COORDINATOR)
   @ApiOperation({ summary: 'Generate registration report' })
   async registration(@Query() query: Omit<ReportQueryDto, 'reportType'>) {
     return this.reportsService.generateRegistrationReport({
@@ -49,6 +55,8 @@ export class ReportsController {
   }
 
   @Get('member')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.SUPER_USER, UserRole.ADMINISTRATOR, UserRole.DCS, UserRole.MINISTRY_COORDINATOR)
   @ApiOperation({ summary: 'Generate member report' })
   async member(@Query() query: Omit<ReportQueryDto, 'reportType'>) {
     return this.reportsService.generateMemberReport({
@@ -58,6 +66,8 @@ export class ReportsController {
   }
 
   @Get('event')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.SUPER_USER, UserRole.ADMINISTRATOR, UserRole.DCS, UserRole.MINISTRY_COORDINATOR)
   @ApiOperation({ summary: 'Generate event report' })
   async event(@Query() query: Omit<ReportQueryDto, 'reportType'>) {
     return this.reportsService.generateEventReport({
@@ -67,6 +77,8 @@ export class ReportsController {
   }
 
   @Get('monthly-attendance-trend')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.SUPER_USER, UserRole.ADMINISTRATOR, UserRole.DCS, UserRole.MINISTRY_COORDINATOR)
   @ApiOperation({ summary: 'Monthly attendance trend (CW % & WSC %) for a ministry by year' })
   @ApiQuery({ name: 'ministry', required: true, description: 'Ministry name' })
   @ApiQuery({ name: 'year', required: false, description: 'Year (default: current year)' })

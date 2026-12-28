@@ -93,6 +93,13 @@ describe('checkInErrorHint / resultFromCheckInError', () => {
     expect(result.kind).toBe('error');
     expect(result.hint).toMatch(/Try again/);
   });
+
+  it('shows a plain cancelled-event message', () => {
+    const result = resultFromCheckInError('This event has been cancelled.');
+    expect(result.kind).toBe('error');
+    expect(result.message).toBe('This event has been cancelled.');
+    expect(result.hint).toMatch(/cancelled/i);
+  });
 });
 
 describe('splitNameQuery', () => {

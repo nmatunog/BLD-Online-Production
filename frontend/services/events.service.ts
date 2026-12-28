@@ -25,12 +25,14 @@ export interface Event {
   status: 'UPCOMING' | 'ONGOING' | 'COMPLETED' | 'CANCELLED';
   cancellationReason: string | null;
   hasRegistration: boolean;
-  registrationFee: number | null;
-  paymentInstructions: string | null;
-  gcashQrCodeUrl: string | null;
-  maxParticipants: number | null;
+  registrationFee?: number | null;
+  paymentInstructions?: string | null;
+  gcashQrCodeUrl?: string | null;
+  maxParticipants?: number | null;
   qrCodeUrl: string | null;
   isRecurring: boolean;
+  eventKind?: 'SERIES' | 'OCCURRENCE' | 'ONE_OFF' | null;
+  occurrenceSubtype?: string | null;
   recurrencePattern: string | null;
   recurrenceDays: string[];
   recurrenceInterval: number | null;
@@ -94,7 +96,7 @@ export interface CreateEventRequest {
   monthlyDayOfWeek?: string;
   encounterType?: string;
   classNumber?: number;
-  ministry?: string;
+  ministry?: string | null;
 }
 
 export interface UpdateEventRequest extends Partial<CreateEventRequest> {
